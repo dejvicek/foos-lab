@@ -57,6 +57,9 @@ describe('computeStandings', () => {
     expect(res).toEqual({ teamA: 1, teamB: 0, played: 1 });
     for (const p of sim.sideA) expect(row(rows, p)).toMatchObject({ simM: 1, simW: 1, legs: 0 });
     for (const p of sim.sideB) expect(row(rows, p)).toMatchObject({ simM: 1, simW: 0 });
+    // Starší simulace v setech nemá góly: ani v souhrnu tréninku nejde do legů a rozdílu.
+    const withSim = computeStandings(team8, { [sim.id]: { ga: 2, gb: 1 } }, H(8), { simLegs: true });
+    for (const p of sim.sideA) expect(row(withSim.rows, p)).toMatchObject({ simM: 1, simW: 1, legs: 0, gf: 0 });
   });
 
   it('řazení: rozdíl → výhry → góly+ → simW, při shodě pořadí přítomných', () => {

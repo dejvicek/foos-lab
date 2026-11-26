@@ -27,7 +27,7 @@ type Part = 'standings' | 'delays' | 'sim';
  */
 export function TrainingSummary({ delays, ...props }: Props & { delays: DelayRow[] }) {
   const [part, setPart] = useState<Part>('standings');
-  const { legsDone, sim } = computeStandings(props.schedule, props.scores, props.attendees);
+  const { legsDone, sim } = computeStandings(props.schedule, props.scores, props.attendees, { simLegs: true });
   const hasSim = props.schedule.matches.some((m) => m.block === 'sim');
   const empty = legsDone === 0 && (!sim || sim.played === 0);
   if (empty && !delays.length) return null;
@@ -185,7 +185,7 @@ const How = ({ children }: { children: ReactNode }) => (
  */
 export function StandingsView({ schedule, scores, attendees, names, me = null }: Props) {
   const [sort, setSort] = useSort();
-  const { rows, legsDone, sim } = computeStandings(schedule, scores, attendees);
+  const { rows, legsDone, sim } = computeStandings(schedule, scores, attendees, { simLegs: true });
   const empty = legsDone === 0 && (!sim || sim.played === 0);
   type Row = (typeof rows)[number];
   const cols: SortCol<Row>[] = [

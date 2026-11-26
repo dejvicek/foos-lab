@@ -2,6 +2,7 @@ import { buildSchedule } from './schedule';
 import { cleanFormats, formatLabel, formatMins, formatOf, legId, matchState, normalizeFormat, SIM_FORMATS } from './matchFormat';
 import { bumpLimit, legOver, setScores, winnerFor } from './legState';
 import { computeStandings } from './standings';
+import { trainingRecap } from './recap';
 import { legOf } from './matchFormat';
 import { lockThrough } from './customSchedule';
 import type { LockedRound, Match, Score, TableCount, Training } from './types';
@@ -146,12 +147,32 @@ describe('souhrn simulace v legech', () => {
   const [m] = s.matches.filter((x) => x.block === 'sim');
   const row = (rows: ReturnType<typeof computeStandings>['rows'], id: string) => rows.find((r) => r.playerId === id)!;
 
-  it('počítá se dohraný zápas (výhra týmu), ne jednotlivé legy; góly simulace nejdou do rozdílu', () => {
+  it('žebříček: počítá se dohraný zápas (výhra týmu), ne jednotlivé legy; góly simulace nejdou do rozdílu', () => {
     const sc: Record<string, Score> = { [m.id]: { ga: 6, gb: 4 }, [legId(m.id, 2)]: { ga: 6, gb: 2 } };
     const { rows, sim } = computeStandings(s, sc, t.attendees);
     expect(sim).toEqual({ teamA: 1, teamB: 0, played: 1 });
     for (const p of m.sideA) expect(row(rows, p)).toMatchObject({ simM: 1, simW: 1, legs: 0, gf: 0 });
     for (const p of m.sideB) expect(row(rows, p)).toMatchObject({ simM: 1, simW: 0, legs: 0 });
+  });
+
+  it('souhrn tréninku (26. 11. 2026): legy a góly simulace jdou do G± a L+ / L−, výhra zápasu dál do simW', () => {
+    const sc: Record<string, Score> = { [m.id]: { ga: 6, gb: 4 }, [legId(m.id, 2)]: { ga: 6, gb: 2 } };
+    const { rows, sim, legsDone } = computeStandings(s, sc, t.attendees, { simLegs: true });
+    expect(sim).toEqual({ teamA: 1, teamB: 0, played: 1 });
+    expect(legsDone).toBe(2);
+    for (const p of m.sideA) expect(row(rows, p)).toMatchObject({ simM: 1, simW: 1, legs: 2, wins: 2, gf: 12, gc: 6, diff: 6 });
+    for (const p of m.sideB) expect(row(rows, p)).toMatchObject({ simM: 1, simW: 0, legs: 2, wins: 0, gf: 6, gc: 12, diff: -6 });
+  });
+
+  it('souhrn tréninku: zapsaný leg nedohraného zápasu se počítá jako u ligy, zápas do simM ne', () => {
+    const { rows } = computeStandings(s, { [m.id]: { ga: 3, gb: 6 } }, t.attendees, { simLegs: true });
+    expect(row(rows, m.sideA[0])).toMatchObject({ simM: 0, legs: 1, wins: 0, gf: 3, gc: 6, diff: -3 });
+  });
+
+  it('Tvůj trénink počítá jako souhrn tréninku – i se simulací', () => {
+    const sc: Record<string, Score> = { [m.id]: { ga: 6, gb: 4 }, [legId(m.id, 2)]: { ga: 6, gb: 2 } };
+    const r = trainingRecap([{ ...t, scores: sc }], { ...t, scores: sc }, m.sideB[0], '2026-11-18')!;
+    expect(r).toMatchObject({ diff: -6, legWins: 0, legLosses: 2 });
   });
 
   it('nedohraný zápas se nepočítá', () => {

@@ -38,11 +38,21 @@ export function compareStat(a: StatLine & { diff: number }, b: StatLine & { diff
   return b.diff - a.diff || b.wins - a.wins || b.gf - a.gf || b.simW - a.simW;
 }
 
+export interface StandingsOptions {
+  /**
+   * Legy simulace (formát v legech) jdou jako ligové do legů, výher a gólů – souhrn tréninku a Tvůj trénink
+   * (26. 11. 2026, *rozhodnutí uživatele*). Bez volby (žebříček) se simulace počítá jen jako dohraný zápas.
+   * Starší simulace v setech góly nemá, počítá se jen zápas.
+   */
+  simLegs?: boolean;
+}
+
 /** PRD 5.5: souhrn jednoho tréninku. */
 export function computeStandings(
   schedule: Schedule,
   scores: Record<MatchId, Score>,
   attendees: PlayerId[],
+  { simLegs = false }: StandingsOptions = {},
 ): Standings {
   // Přítomní + kdokoli ze zápasů (hráč, který odešel, zůstává se svými zamčenými zápasy).
   const everyone = [...attendees];
@@ -68,7 +78,8 @@ export function computeStandings(
   }
 
   // BO formát: každý odehraný leg se počítá zvlášť (legy, výhry, góly), jako dřív jeden leg na zápas.
-  for (const m of schedule.matches) for (const id of m.block === 'sim' && !setScores(m) ? [] : legIds(m)) {
+  // Simulace v legech jen se simLegs, a pak jako liga (zápas už je ve simM / simW výše).
+  for (const m of schedule.matches) for (const id of m.block === 'sim' && !setScores(m) && !simLegs ? [] : legIds(m)) {
     const s = scores[id];
     if (!s) continue;
     const ga = parseScoreValue(s.ga);
@@ -82,7 +93,7 @@ export function computeStandings(
       for (const p of players) {
         const x = stats.get(p);
         if (!x) continue;
-        if (m.block === 'sim') {
+        if (setScores(m)) {
           x.simM++;
           if (gf > gc) x.simW++;
         } else {
@@ -100,7 +111,7 @@ export function computeStandings(
     add(m.sideA, ga, gb, la);
     add(m.sideB, gb, ga, lb);
 
-    if (m.block === 'sim') {
+    if (setScores(m)) {
       sim.played++;
       if (ga > gb) sim.teamA++;
       else if (gb > ga) sim.teamB++;

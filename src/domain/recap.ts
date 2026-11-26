@@ -28,7 +28,7 @@ export interface Recap {
 
 export function trainingRecap(trainings: Training[], t: Training, playerId: PlayerId, today: string): Recap | null {
   if (!t.attendees.includes(playerId) || !canBuildSchedule(t)) return null;
-  const st = computeStandings(buildSchedule(t), t.scores, t.attendees);
+  const st = computeStandings(buildSchedule(t), t.scores, t.attendees, { simLegs: true });
   const played = st.rows.filter((r) => r.legs > 0);
   const i = played.findIndex((r) => r.playerId === playerId);
   const me = i >= 0 ? played[i] : null;

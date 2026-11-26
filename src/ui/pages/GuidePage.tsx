@@ -220,7 +220,7 @@ export function GuidePage({ signedIn, onBack }: { signedIn: boolean; onBack(): v
                 hry. Na telefonu má každé kolo dlaždici se všemi stoly; velké číslo vlevo je číslo stolu. <b>Zlatě</b> je jen to, co se týká tebe, a úspěchy: vítězné skóre, vyhrané legy a tlačítko grafu s průběhem hry.
               </Li>
               <Li i="Σ">
-                <b>Souhrn tréninku</b> řadí hráče jen podle tohoto tréninku: rozdíl skóre (G±), pak vyhrané legy (L+), góly (G+) a výhry v simulaci. L− jsou
+                <b>Souhrn tréninku</b> řadí hráče jen podle tohoto tréninku: rozdíl skóre (G±), pak vyhrané legy (L+), góly (G+) a výhry v simulaci. Počítají se všechny legy včetně simulace. L− jsou
                 prohrané legy; od +10 je rozdíl zeleně.
               </Li>
             </ul>
