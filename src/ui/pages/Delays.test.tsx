@@ -303,8 +303,9 @@ describe('Můj stůl: zahájení a konec ťukáním', () => {
     const bar = mine.querySelector('.next-bar.ready') as HTMLElement;
     expect(bar).toHaveTextContent('Na řadě');
     const open = within(bar).getByRole('button', { name: /^Otevřít 2\. kolo: Normální leg/ });
-    expect(open).toHaveTextContent(/^Otevřít$/);
-    expect(open).toHaveClass('link');
+    expect(open).toHaveTextContent(/^Otevřít ›$/);
+    expect(open).toHaveClass('c-go');
+    expect(within(bar).getByRole('status')).toHaveTextContent(/● Na řadě · stůl \d/);
     // nápověda dalšího kola: otazník v hlavičce karty
     await user.click(within(bar).getByRole('button', { name: /nápověd/i }));
     expect(within(bar).getByRole('region', { name: 'Nápověda: Další kolo' })).toBeInTheDocument();
@@ -316,7 +317,8 @@ describe('Můj stůl: zahájení a konec ťukáním', () => {
     await user.click(within(card()).getByRole('button', { name: 'Opravit' }));
     expect(within(mine).getByRole('button', { name: /^Gól vlevo/ })).toBeInTheDocument();
     expect(within(mine).getByRole('button', { name: /^Otevřít 2\. kolo/ })).toBeInTheDocument();
-    await user.click(within(mine).getByRole('button', { name: /^Otevřít 2\. kolo/ }));
+    // ťuknutí kamkoli na kartu Další kolo ji otevře stejně jako tlačítko (27. 11. 2026)
+    await user.click(within(bar).getByText('Další kolo'));
     expect(within(mine).getByRole('group', { name: /^Kolo 2 z 3,/ })).toBeInTheDocument();
     expect(within(mine).getByRole('button', { name: 'Připraven' })).toBeInTheDocument();
     expect(mine.querySelector('.next-bar')).toBeNull();

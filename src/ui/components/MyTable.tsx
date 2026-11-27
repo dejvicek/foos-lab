@@ -326,8 +326,8 @@ export function MyTable(props: Props) {
             <b>
               <span aria-hidden="true">❚❚ </span>Pauza běží · <span className="count">{fmtDur(pauseLeft)}</span>
             </b>
-            <button type="button" className="link" onClick={() => setPeek(false)}>
-              Otevřít
+            <button type="button" className="c-go" onClick={() => setPeek(false)}>
+              Otevřít <span aria-hidden="true">›</span>
             </button>
           </div>
         ) : (
@@ -391,7 +391,12 @@ export function MyTable(props: Props) {
     const up = s.state === 'ready' || s.state === 'playing';
     const w = up ? null : waitWhy(nx, s);
     return (
-      <article className={`round-card next-bar ${up ? 'ready' : 'wait'} rk-${rowKind(nx.row)}`} aria-label={`Další kolo: ${nx.row.label}, ${rowName(nx.row, secOf(nx.row)?.id)}`}>
+      <article
+        className={`round-card next-bar ${up ? 'ready' : 'wait'} rk-${rowKind(nx.row)}`}
+        aria-label={`Další kolo: ${nx.row.label}, ${rowName(nx.row, secOf(nx.row)?.id)}`}
+        // Kolo na řadě otevře ťuknutí kamkoli na kartu (tlačítka v ní – nápověda, Otevřít – dělají své).
+        onClick={up ? (e) => !(e.target as HTMLElement).closest('button, a') && go(nextIdx) : undefined}
+      >
         <span className="next-k">Další kolo{w?.left !== undefined ? ' · po pauze' : ''}</span>
         <RoundTileHead
           a={nx}
@@ -404,11 +409,11 @@ export function MyTable(props: Props) {
         />
         {tableRows(nx)}
         {up ? (
-          <div className="c-state live" role="status">
-            <span>● Na řadě</span>
-            {/* Odkaz jako Opravit v proužku Dohráno (19. 11. 2026, *rozhodnutí uživatele*). */}
-            <button type="button" className="link" onClick={() => go(nextIdx)} aria-label={`Otevřít ${nx.row.label}: ${roundName(nx)}`}>
-              Otevřít
+          <div className="c-state live go" role="status">
+            <span>● Na řadě{s.table !== null ? ` · stůl ${s.table}` : ''}</span>
+            {/* Výrazné tlačítko místo odkazu (27. 11. 2026, *rozhodnutí uživatele*); ťuknout jde i kamkoli na kartu. */}
+            <button type="button" className="c-go" onClick={() => go(nextIdx)} aria-label={`Otevřít ${nx.row.label}: ${roundName(nx)}`}>
+              Otevřít <span aria-hidden="true">›</span>
             </button>
           </div>
         ) : (
