@@ -34,7 +34,7 @@ export function PauseBanner({ training }: { training: Training | null }) {
             <span className="pb-ic" aria-hidden="true">
               ❚❚{' '}
             </span>
-            Pauza {p.min} min
+            <b className="pb-word">Pauza</b> {p.min} min
           </span>
           <small>začne, až se dohrají všechna utkání před ní</small>
         </span>
@@ -50,7 +50,8 @@ export function PauseBanner({ training }: { training: Training | null }) {
           <span className="pb-ic" aria-hidden="true">
             ❚❚{' '}
           </span>
-          {soon ? 'Pauza končí' : 'Pauza'}
+          <b className="pb-word">Pauza</b>
+          {soon ? ' končí' : ''}
         </span>
         <small>do {clockOf(p.endsAt)}</small>
       </span>
