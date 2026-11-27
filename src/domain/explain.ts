@@ -1,6 +1,7 @@
 import { EXPLANATIONS, type ExplanationItem, type ExplanationPart } from './content';
 import { DEFAULT_DISCIPLINES, discipline, DISCIPLINES } from './disciplines';
-import type { ScheduleRow } from './types';
+import { tipsOf, type TipLine } from './tips';
+import type { DisciplineId, ScheduleRow } from './types';
 
 /** Texty nápověd upravené v katalogu (podle názvu vysvětlivky; nastavuje applyCatalog). */
 let HELP_OVERRIDES: Record<string, ExplanationPart[]> = {};
@@ -31,20 +32,37 @@ const ROUND_RULE = ['Normální leg', 'Daň za ztrátu', 'Zeď', 'Zeď', 'Start 
 export interface BlockExplanations {
   /** Texty k celému bloku (pravidlo kola, řetězec, …). */
   main: ExplanationItem[];
-  /** Obecná pravidla, zobrazují se sbaleně. */
-  general: ExplanationItem[];
   /** Vysvětlivka ke každému stolu (stanoviště), index = stůl − 1. */
   perTable: (ExplanationItem | null)[];
 }
 
-/** Které vysvětlivky (PRD 4.4–4.5) patří k danému bloku rozpisu. */
+/**
+ * Tahák kola (27. 11. 2026): podle disciplíny kola, simulace podle bloku. Null = blok bez taháku
+ * (stanoviště a pravidla kol klasického tréninku, vyřazené disciplíny) – ten má dlouhé vysvětlivky.
+ */
+export function roundTips(row: ScheduleRow): TipLine[] | null {
+  const id = roundDiscipline(row);
+  return id ? tipsOf(id) : null;
+}
+
+/** Disciplína kola (zápas, cvičení, simulace); klasický trénink a stanoviště žádnou nemají. */
+export function roundDiscipline(row: ScheduleRow): DisciplineId | null {
+  const match = row.cells.find((c) => c?.type === 'match');
+  if (match?.type === 'match') return match.match.block === 'sim' ? 'sim' : (match.match.discipline ?? null);
+  const group = row.cells.find((c) => c?.type === 'group');
+  return group?.type === 'group' ? (group.discipline ?? null) : null;
+}
+
+/**
+ * Které dlouhé vysvětlivky (PRD 4.4–4.5) patří k danému bloku rozpisu. Obecná pravidla (Každý gól se počítá,
+ * Role rozhodčího) u kola od 27. 11. 2026 nejsou – jsou jednou na stránce Disciplíny.
+ */
 export function explanationsFor(row: ScheduleRow): BlockExplanations {
-  const out: BlockExplanations = { main: [], general: [], perTable: row.cells.map(() => null) };
+  const out: BlockExplanations = { main: [], perTable: row.cells.map(() => null) };
   const match = row.cells.find((c) => c?.type === 'match');
   if (match?.type === 'match' && match.match.discipline && match.match.block !== 'sim') {
     const def = discipline(match.match.discipline);
     out.main.push(explanation(def.explain));
-    out.general.push(explanation('Každý gól se počítá'), explanation('Role rozhodčího'));
     return out;
   }
   if (match?.type === 'match') {
@@ -52,7 +70,6 @@ export function explanationsFor(row: ScheduleRow): BlockExplanations {
       out.main.push(explanation('Simulace ligového kola'));
     } else {
       out.main.push(explanation(ROUND_RULE[match.match.round - 1]));
-      out.general.push(explanation('Každý gól se počítá'), explanation('Role rozhodčího'));
     }
     return out;
   }

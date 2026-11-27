@@ -2,7 +2,7 @@ import { addTemplate, applyCatalog, catalogForm, helpOwner, resetDiscipline, res
 import type { DisciplineId } from './types';
 import { catalogMins, discipline, DISCIPLINES, roundMin } from './disciplines';
 import { explanation, explanationTitle } from './explain';
-import { disciplineHelp } from './disciplineInfo';
+import { defaultTips, tipsOf } from './tips';
 import { DEFAULT_SKILLS, skillName, SKILLS } from './skills';
 import { manualPlan, orderedDisciplines, placeDisciplineBreaks, plannedMinutes, planSequence, planTimeline } from './plan';
 import { roundSequence } from './customSchedule';
@@ -22,7 +22,7 @@ describe('katalog disciplín (9. 11. 2026)', () => {
   it('úprava názvu, délky, štítků a nápovědy se promítne do discipline() a explanation()', () => {
     const data: CatalogData = {
       disciplines: {
-        wall: { name: 'Betonová zeď', min: 10, skills: ['tempo'], help: [{ text: 'Nový text.' }] },
+        wall: { name: 'Betonová zeď', min: 10, skills: ['tempo'], help: [{ text: 'Nový text.' }], tips: [{ kind: 'go', text: 'Drž míč.' }] },
       },
     };
     applyCatalog(data);
@@ -30,7 +30,7 @@ describe('katalog disciplín (9. 11. 2026)', () => {
     expect(explanation('Zeď').parts).toEqual([{ text: 'Nový text.' }]);
     expect(explanationTitle('Zeď')).toBe('Betonová zeď');
     expect(explanationTitle('Penalta z místa')).toBe('Penalta z místa'); // nepřejmenovaná → název vysvětlivky
-    expect(disciplineHelp('wall')[0].parts[0].text).toBe('Nový text.');
+    expect(tipsOf('wall')).toEqual([{ kind: 'go', text: 'Drž míč.' }]);
     expect(catalogMins().wall).toBe(10);
     // ostatní beze změny
     expect(discipline('normal')).toMatchObject({ name: 'Normální leg', min: 8 });
@@ -60,15 +60,28 @@ describe('katalog disciplín (9. 11. 2026)', () => {
     expect(SKILLS.at(-1)).toEqual({ id: 'x1', name: 'Nahrávka', group: 'attack' });
   });
 
-  it('sdílená nápověda (Jedničky = Normální leg) se ukládá u vlastníka', () => {
+  it('sdílená dlouhá nápověda (Jedničky = Normální leg) patří vlastníkovi', () => {
     expect(helpOwner('singles')).toBe('normal');
     expect(helpOwner('normal')).toBe('normal');
+  });
+
+  it('tahák (27. 11. 2026): ukládá se jen rozdíl proti výchozímu, každá disciplína svůj; dřívější dlouhá nápověda zůstane', () => {
     const form = catalogForm('singles');
-    const data = saveDiscipline({}, 'singles', { ...form, name: 'Singly', help: [{ text: 'Leg do 6.' }] });
-    expect(data.disciplines?.singles).toEqual({ name: 'Singly' });
-    expect(data.disciplines?.normal).toEqual({ help: [{ text: 'Leg do 6.' }] });
+    expect(form.tips).toEqual(defaultTips('singles'));
+    expect(saveDiscipline({}, 'singles', form)).toEqual({});
+    const tips = [{ kind: 'go' as const, text: '  Leg do 6.  ' }, { kind: 'ok' as const, text: 'Gól.' }];
+    const data = saveDiscipline({ disciplines: { singles: { help: [{ text: 'Starý.' }] } } }, 'singles', { ...form, tips });
+    expect(data.disciplines?.singles).toEqual({ tips: [{ kind: 'go', text: 'Leg do 6.' }, { kind: 'ok', text: 'Gól.' }], help: [{ text: 'Starý.' }] });
     applyCatalog(data);
-    expect(disciplineHelp('normal')[0].parts).toEqual([{ text: 'Leg do 6.' }]);
+    expect(tipsOf('singles')![0].text).toBe('Leg do 6.');
+    expect(tipsOf('normal')).toEqual(defaultTips('normal'));
+    expect(catalogForm('singles', data).tips).toHaveLength(2);
+    expect(resetDiscipline(data, 'singles')).toEqual({});
+  });
+
+  it('neplatné řádky taháku z úložiště se zahodí; nic platného = výchozí', () => {
+    applyCatalog({ disciplines: { wall: { tips: [{ kind: 'nope', text: 'x' }, { kind: 'go', text: ' ' }] } } } as unknown as CatalogData);
+    expect(tipsOf('wall')).toEqual(defaultTips('wall'));
   });
 
   it('ukládá jen rozdíly proti výchozím; Obnovit výchozí úpravu smaže', () => {
@@ -89,6 +102,7 @@ describe('katalog disciplín (9. 11. 2026)', () => {
     expect(validateDisciplineForm({ ...form, name: '  ' })).toBe('Název nesmí být prázdný.');
     expect(validateDisciplineForm({ ...form, min: 0 })).toBe('Délka kola musí být 1–60 minut.');
     expect(validateDisciplineForm({ ...form, min: 7.5 })).toBe('Délka kola musí být 1–60 minut.');
+    expect(validateDisciplineForm({ ...form, tips: [] })).toBe('Tahák potřebuje aspoň jeden řádek.');
     expect(validateSkills([...DEFAULT_SKILLS, { id: 'n', name: ' obrana ', group: 'attack' }])).toBe('Štítek „obrana“ už existuje.');
     expect(validateSkills([{ id: 'n', name: '', group: 'attack' }])).toBe('Štítek musí mít název.');
     expect(validateSkills(DEFAULT_SKILLS)).toBeNull();

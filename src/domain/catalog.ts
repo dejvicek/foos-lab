@@ -3,11 +3,12 @@
  * disciplín a spravuje sadu štítků. V úložišti jsou jen rozdíly proti výchozím hodnotám z kódu.
  * Délka kola platí pro nové tréninky (a při úpravě nezahájeného) – trénink si ji uloží (roundMin).
  */
-import { EXPLANATIONS, type ExplanationPart } from './content';
+import type { ExplanationPart } from './content';
 import { cleanFormats, type MatchFormats } from './matchFormat';
 import { ballDef, catalogBallSec, MAX_BALL_SEC, MIN_BALL_SEC, roundMinutes, usesBalls, validBallSec } from './ballTime';
 import { catalogMins, DEFAULT_DISCIPLINES, drillInPairs, setDisciplines, type DisciplineDef, type DisciplineMins } from './disciplines';
 import { setHelpOverrides } from './explain';
+import { cleanTips, defaultTips, setTipOverrides, validateTips, type TipLine } from './tips';
 import { DEFAULT_SKILLS, setSkills, type Skill, type SkillDef } from './skills';
 import { BREAK_OPTIONS, DEFAULT_DURATION, defaultMatchRounds, drillRoundsNeeded, DURATION_OPTIONS, manualPlan, planSequence, planTimeline, playablePlan, type Plan, type TimelineItem } from './plan';
 import type { Breaks, DisciplineId, TemplateBreak } from './types';
@@ -18,8 +19,13 @@ export interface DisciplineEdit {
   /** Doba míčku v sekundách (zápasy a simulace, 18. 11. 2026); chybí = výchozí. */
   ballSec?: number;
   skills?: Skill[];
-  /** Odstavce nápovědy (stejné štítky Cíl / Provedení / … jako výchozí). U sdílené nápovědy jen u vlastníka. */
+  /**
+   * Odstavce dlouhé nápovědy (Cíl / Provedení / …) z doby před tahákem; u sdílené jen u vlastníka.
+   * Od 27. 11. 2026 se needitují – zůstávají kvůli starším verzím appky.
+   */
   help?: ExplanationPart[];
+  /** Tahák (27. 11. 2026): řádky s ikonou; chybí = výchozí z kódu (tips.ts). */
+  tips?: TipLine[];
 }
 
 /** Šablona tréninku: délka a vybrané disciplíny; první šablona = výchozí pro nový trénink. */
@@ -49,24 +55,25 @@ export const MAX_ROUND = 60;
 
 const validMin = (m: unknown): m is number => typeof m === 'number' && Number.isInteger(m) && m >= MIN_ROUND && m <= MAX_ROUND;
 const def0 = (id: DisciplineId) => DEFAULT_DISCIPLINES.find((d) => d.id === id)!;
-const defaultHelp = (name: string): ExplanationPart[] => {
-  for (const g of EXPLANATIONS) {
-    const it = g.items.find((i) => i.name === name);
-    if (it) return it.parts;
-  }
-  return [];
-};
 
 /** Kdo nápovědu vlastní: první disciplína se stejnou vysvětlivkou (Jedničky sdílí text s Normálním legem). */
 export const helpOwner = (id: DisciplineId): DisciplineId => DEFAULT_DISCIPLINES.find((d) => d.explain === def0(id).explain)!.id;
 
-export function resolveCatalog(data: CatalogData): { disciplines: DisciplineDef[]; skills: readonly SkillDef[]; help: Record<string, ExplanationPart[]> } {
+export function resolveCatalog(data: CatalogData): {
+  disciplines: DisciplineDef[];
+  skills: readonly SkillDef[];
+  help: Record<string, ExplanationPart[]>;
+  tips: Partial<Record<DisciplineId, TipLine[]>>;
+} {
   const skills = data.skills?.length ? data.skills : DEFAULT_SKILLS;
   const known = new Set(skills.map((s) => s.id));
   const help: Record<string, ExplanationPart[]> = {};
+  const tips: Partial<Record<DisciplineId, TipLine[]>> = {};
   const disciplines = DEFAULT_DISCIPLINES.map((d) => {
     const e = data.disciplines?.[d.id] ?? {};
     if (e.help?.length && helpOwner(d.id) === d.id) help[d.explain] = e.help;
+    const own = cleanTips(e.tips);
+    if (own) tips[d.id] = own;
     const name = e.name?.trim();
     return {
       ...d,
@@ -76,7 +83,7 @@ export function resolveCatalog(data: CatalogData): { disciplines: DisciplineDef[
       ...(d.skills || e.skills ? { skills: (e.skills ?? d.skills ?? []).filter((s) => known.has(s)) } : {}),
     };
   });
-  return { disciplines, skills, help };
+  return { disciplines, skills, help, tips };
 }
 
 /** Uložené šablony z katalogu; bez nich žádná (nový trénink pak nemá nic vybráno, 10. 11. 2026). */
@@ -95,6 +102,7 @@ export function applyCatalog(data: CatalogData | null | undefined): void {
   setSkills(c.skills);
   setDisciplines(c.disciplines);
   setHelpOverrides(c.help);
+  setTipOverrides(c.tips);
   TEMPLATES = trainingTemplates(data ?? {});
 }
 
@@ -181,10 +189,11 @@ export interface DisciplineForm {
   /** Doba míčku v sekundách (zápasy a simulace); null = výchozí. */
   ballSec: number | null;
   skills: Skill[];
-  help: ExplanationPart[];
+  /** Tahák (řádky s ikonou). */
+  tips: TipLine[];
 }
 
-/** Aktuální hodnoty disciplíny (výchozí + katalog) do formuláře. Nápověda je vlastníkova. */
+/** Aktuální hodnoty disciplíny (výchozí + katalog) do formuláře. */
 export function catalogForm(id: DisciplineId, data: CatalogData = {}): DisciplineForm {
   const c = resolveCatalog(data);
   const d = c.disciplines.find((x) => x.id === id)!;
@@ -193,7 +202,7 @@ export function catalogForm(id: DisciplineId, data: CatalogData = {}): Disciplin
     min: d.min,
     ballSec: d.ballSec ?? null,
     skills: [...(d.skills ?? [])],
-    help: (c.help[d.explain] ?? defaultHelp(d.explain)).map((p) => ({ ...p })),
+    tips: (c.tips[id] ?? defaultTips(id)).map((l) => ({ ...l })),
   };
 }
 
@@ -201,7 +210,7 @@ export function validateDisciplineForm(f: DisciplineForm): string | null {
   if (!f.name.trim()) return 'Název nesmí být prázdný.';
   if (!validMin(f.min)) return `Délka kola musí být ${MIN_ROUND}–${MAX_ROUND} minut.`;
   if (f.ballSec !== null && !validBallSec(f.ballSec)) return `Doba míčku musí být ${MIN_BALL_SEC}–${MAX_BALL_SEC} s (celé sekundy).`;
-  return null;
+  return validateTips(f.tips);
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -214,7 +223,7 @@ function withEntry(data: CatalogData, id: DisciplineId, e: DisciplineEdit): Cata
   return Object.keys(disciplines).length ? { ...rest, disciplines } : rest;
 }
 
-/** Uloží formulář: u disciplíny jen rozdíly proti výchozím, nápovědu u vlastníka. */
+/** Uloží formulář: u disciplíny jen rozdíly proti výchozím (tahák taky); dřívější dlouhá nápověda zůstane, jak byla. */
 export function saveDiscipline(data: CatalogData, id: DisciplineId, f: DisciplineForm): CatalogData {
   const d = def0(id);
   const e: DisciplineEdit = {};
@@ -224,11 +233,11 @@ export function saveDiscipline(data: CatalogData, id: DisciplineId, f: Disciplin
     if (f.ballSec !== null) e.ballSec = f.ballSec;
   } else if (f.min !== d.min) e.min = f.min;
   if (!same(f.skills, d.skills ?? [])) e.skills = [...f.skills];
-  const owner = helpOwner(id);
-  const { help: _ownHelp, ...ownRest } = owner === id ? {} : (data.disciplines?.[owner] ?? {});
-  const help = same(f.help, defaultHelp(d.explain)) ? undefined : f.help.map((p) => ({ ...p }));
-  if (owner === id) return withEntry(data, id, help ? { ...e, help } : e);
-  return withEntry(withEntry(data, id, e), owner, help ? { ...ownRest, help } : ownRest);
+  const tips = f.tips.map((l) => ({ kind: l.kind, text: l.text.trim() }));
+  if (!same(tips, defaultTips(id))) e.tips = tips;
+  const oldHelp = data.disciplines?.[id]?.help;
+  if (oldHelp) e.help = oldHelp;
+  return withEntry(data, id, e);
 }
 
 /** Obnovit výchozí: smaže úpravy disciplíny (vlastní nápovědu taky; sdílenou u vlastníka nechá). */

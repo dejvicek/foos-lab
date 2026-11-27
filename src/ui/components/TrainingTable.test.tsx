@@ -235,12 +235,9 @@ describe('tabulka tréninku', () => {
     entry = screen.getByRole('group', { name: '1. kolo, stůl 1' }).closest<HTMLElement>('.block-entry')!;
     help = entry.querySelector<HTMLDetailsElement>('details.help')!;
     expect(help.open).toBe(false);
-    expect(help.querySelector('summary')).toHaveTextContent('Nápověda: Normální leg, každý gól se počítá, role rozhodčího');
-    expect([...help.querySelectorAll('.help-item h4')].map((h) => h.textContent)).toEqual([
-      'Normální leg',
-      'Každý gól se počítá',
-      'Role rozhodčího',
-    ]);
+    // obecná pravidla u kola nejsou (27. 11. 2026), jsou na stránce Disciplíny
+    expect(help.querySelector('summary')).toHaveTextContent(/^Nápověda: Normální leg$/);
+    expect([...help.querySelectorAll('.help-item h4')].map((h) => h.textContent)).toEqual(['Normální leg']);
     expect(entry.querySelectorAll('details')).toHaveLength(1);
   });
 
@@ -314,7 +311,7 @@ it('otazník u názvu kola rozbalí nápovědu pod řádkem kola (19. 11. 2026)'
   expect(box.closest('tr')!.previousElementSibling).toBe(rowOf('1. kolo'));
 });
 
-it('nápověda kola ukazuje, co disciplína trénuje (štítky)', async () => {
+it('nápověda kola je tahák disciplíny, bez štítků „Trénuje“ (27. 11. 2026)', async () => {
   const user = userEvent.setup();
   const t = { ...training(8, 'team', 4), format: 'custom' as const, plan: { penaltyKeeper: 2 } };
   window.location.hash = '#/trainings/t1';
@@ -323,7 +320,9 @@ it('nápověda kola ukazuje, co disciplína trénuje (štítky)', async () => {
   const r1 = screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. kolo, stůl 1$/ });
   if (r1.getAttribute('aria-expanded') !== 'true') await user.click(r1); // bývá rozbalené jako výchozí
   const help = document.querySelector<HTMLDetailsElement>('details.help')!;
-  expect(within(help).getByRole('list', { name: 'Trénuje' })).toHaveTextContent('Střela z trojkyObranaČtení soupeře');
+  expect(help.querySelector('summary')).toHaveTextContent(/^Nápověda: Penalta z místa proti brankáři$/);
+  expect(within(help).getByRole('list', { name: 'Tahák' })).toHaveTextContent('Nastav míč na trojce → 3 dotyky → střela z místa.');
+  expect(within(help).queryByRole('list', { name: 'Trénuje' })).toBeNull();
 });
 
 describe('BO formát v klubovém tréninku (12. 11. 2026)', () => {

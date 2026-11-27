@@ -4,17 +4,16 @@ import { explanation } from './explain';
 import { catalogRoundMin } from './ballTime';
 import { SIM_MIN_PLAYERS } from './plan';
 import { soloMetric } from './solo';
+import { tipsOf, type TipLine } from './tips';
 import type { DisciplineId } from './types';
 
 /** Stránka Disciplíny: co se nabízí (vyřazené ne), v pořadí rozpisu. */
 export const offeredDisciplines = (): DisciplineDef[] => DISCIPLINES.filter((d) => !d.retired);
 
-/** Vysvětlivky disciplíny – stejné jako nápověda kola v rozpisu. */
-export function disciplineHelp(id: DisciplineId): ExplanationItem[] {
-  return [explanation(discipline(id).explain)];
-}
+/** Tahák disciplíny (27. 11. 2026) – stejný jako nápověda kola v Moje hry a v rozpisu. */
+export const disciplineTips = (id: DisciplineId): TipLine[] => tipsOf(id) ?? [];
 
-/** Obecná pravidla všech zápasových kol (v rozpisu sbalená pod nápovědou kola). */
+/** Obecná pravidla všech zápasových kol – jen na stránce Disciplíny (u kola od 27. 11. 2026 nejsou). */
 export const MATCH_GENERAL_HELP: ExplanationItem[] = [explanation('Každý gól se počítá'), explanation('Role rozhodčího')];
 
 /**

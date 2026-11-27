@@ -271,7 +271,9 @@ describe('Můj stůl: zahájení a konec ťukáním', () => {
     const helpBox = within(mine.querySelector('.my-card') as HTMLElement).getByRole('region', { name: 'Nápověda' });
     expect(helpBox).toHaveTextContent('Leg do 6 bez dalších pravidel.');
     expect(within(helpBox).queryByRole('heading', { name: 'Normální leg' })).toBeNull(); // název je v hlavičce karty
-    expect(within(helpBox).getByRole('heading', { name: 'Role rozhodčího' })).toBeInTheDocument();
+    // tahák (27. 11. 2026): bez obecných pravidel
+    expect(within(helpBox).getByRole('list', { name: 'Tahák' })).toBeInTheDocument();
+    expect(within(helpBox).queryByRole('heading', { name: 'Role rozhodčího' })).toBeNull();
     await user.click(q);
     expect(within(mine).queryByRole('region', { name: 'Nápověda' })).toBeNull();
     await user.click(within(mine).getByRole('button', { name: 'Připraven' }));

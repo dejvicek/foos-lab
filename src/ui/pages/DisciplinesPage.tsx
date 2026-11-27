@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { catalogForm, helpOwner, resetDiscipline, saveDiscipline, saveSkills, validateDisciplineForm, validateSkills, type CatalogData, type DisciplineForm } from '../../domain/catalog';
-import { disciplineDuration, disciplineFacts, disciplineHelp, disciplinePlaces, disciplineWho, MATCH_GENERAL_HELP, offeredDisciplines, PLACE_KEYS, PLACE_LABEL, placesText } from '../../domain/disciplineInfo';
+import { catalogForm, resetDiscipline, saveDiscipline, saveSkills, validateDisciplineForm, validateSkills, type CatalogData, type DisciplineForm } from '../../domain/catalog';
+import { disciplineDuration, disciplineFacts, disciplinePlaces, disciplineTips, disciplineWho, MATCH_GENERAL_HELP, offeredDisciplines, PLACE_KEYS, PLACE_LABEL, placesText } from '../../domain/disciplineInfo';
+import { Tips } from '../components/Tips';
+import { TIP_KINDS, type TipKind, type TipLine } from '../../domain/tips';
 import type { Places } from '../../domain/disciplines';
 import { discipline, DISCIPLINES, drillSections, type DisciplineDef } from '../../domain/disciplines';
 import { bySkillGroup, DEFAULT_SKILLS, matchesSkillFilter, SKILL_GROUPS, skillGroup, skillName, SKILLS, skillsIn, type Skill, type SkillDef, type SkillFilter, type SkillGroupId } from '../../domain/skills';
@@ -228,7 +230,7 @@ export function DisciplinesPage({ store, admin }: { store: AppStore; admin: bool
                           />
                         ) : (
                           <>
-                            <HelpList id={d.id} />
+                            <Tips lines={disciplineTips(d.id)} />
                             <div className="dp-facts">
                               {disciplineFacts(d.id).map((f) => (
                                 <span key={f}>{f}</span>
@@ -357,28 +359,6 @@ function DisciplineRow({
   );
 }
 
-/** Nápověda disciplíny: Cíl / Provedení / Počítá se ve dvou sloupcích. */
-function HelpList({ id }: { id: DisciplineId }) {
-  const help = disciplineHelp(id);
-  return (
-    <>
-      {help.map((it) => (
-        <div key={it.name}>
-          {help.length > 1 && <h4>{it.name === discipline(id).explain ? discipline(id).name : it.name}</h4>}
-          <dl className="dp-help">
-            {it.parts.map((p, i) => (
-              <div key={i}>
-                <dt>{p.label ? p.label.replace(/:$/, '') : 'Pravidlo'}</dt>
-                <dd>{p.text}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      ))}
-    </>
-  );
-}
-
 /** Admin u zápasu / simulace: doba míčku, z níž se počítá délka kola, a reálná doba míčku z průběhu her. */
 function BallLine({ id, real }: { id: DisciplineId; real: RealBalls }) {
   const own = discipline(id).ballSec;
@@ -401,7 +381,6 @@ function BallLine({ id, real }: { id: DisciplineId; real: RealBalls }) {
 function DisciplineEditor({ id, catalog, real, onSave, onCancel }: { id: DisciplineId; catalog: CatalogData; real: RealBalls; onSave(c: CatalogData): void; onCancel(): void }) {
   const [form, setForm] = useState<DisciplineForm>(() => catalogForm(id, catalog));
   const error = validateDisciplineForm(form);
-  const owner = helpOwner(id);
   const edited = !!catalog.disciplines?.[id];
   const set = (patch: Partial<DisciplineForm>) => setForm((f) => ({ ...f, ...patch }));
   return (
@@ -452,21 +431,8 @@ function DisciplineEditor({ id, catalog, real, onSave, onCancel }: { id: Discipl
             </div>
           ))}
         </div>
-        <span className="dp-editor-label">Nápověda</span>
-        <div>
-          {owner !== id && <p className="note">Text je společný s disciplínou {discipline(owner).name} – změna se projeví u obou.</p>}
-          {form.help.map((p, i) => (
-            <div key={i} className="dp-help-field">
-              <label htmlFor={`dp-help-${id}-${i}`}>{p.label ? p.label.replace(/:$/, '') : 'Pravidlo'}</label>
-              <textarea
-                id={`dp-help-${id}-${i}`}
-                rows={Math.min(8, Math.max(2, Math.ceil(p.text.length / 90)))}
-                value={p.text}
-                onChange={(e) => set({ help: form.help.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })}
-              />
-            </div>
-          ))}
-        </div>
+        <span className="dp-editor-label">Tahák</span>
+        <TipsField lines={form.tips} onChange={(tips) => set({ tips })} />
       </div>
       {error && <p className="error">{error}</p>}
       <div className="actions-row">
@@ -483,6 +449,53 @@ function DisciplineEditor({ id, catalog, real, onSave, onCancel }: { id: Discipl
         )}
       </div>
     </form>
+  );
+}
+
+/**
+ * Admin: řádky taháku (27. 11. 2026) – druh (ikona) a text, posun nahoru / dolů, smazání, nový řádek.
+ * Náhled pod řádky ukazuje, jak tahák uvidí hráč.
+ */
+function TipsField({ lines, onChange }: { lines: TipLine[]; onChange(lines: TipLine[]): void }) {
+  const set = (i: number, patch: Partial<TipLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...lines];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    onChange(next);
+  };
+  return (
+    <div className="dp-tips-edit" role="group" aria-label="Tahák">
+      <p className="note">Pár krátkých řádků: jak se disciplína hraje. Co ukazuje karta kola (délka, pokusy, rozhodčí), sem nepatří.</p>
+      {lines.map((l, i) => (
+        <div key={i} className="dp-tip-row">
+          <select aria-label={`Druh řádku ${i + 1}`} value={l.kind} onChange={(e) => set(i, { kind: e.target.value as TipKind })}>
+            {TIP_KINDS.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.symbol} {k.label}
+              </option>
+            ))}
+          </select>
+          <input type="text" aria-label={`Text řádku ${i + 1}`} value={l.text} onChange={(e) => set(i, { text: e.target.value })} />
+          <button type="button" className="icon" aria-label={`Řádek ${i + 1} nahoru`} disabled={i === 0} onClick={() => move(i, -1)}>
+            ↑
+          </button>
+          <button type="button" className="icon" aria-label={`Řádek ${i + 1} dolů`} disabled={i === lines.length - 1} onClick={() => move(i, 1)}>
+            ↓
+          </button>
+          <button type="button" className="icon" aria-label={`Smazat řádek ${i + 1}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}>
+            ×
+          </button>
+        </div>
+      ))}
+      <button type="button" className="link" onClick={() => onChange([...lines, { kind: 'go', text: '' }])}>
+        + Přidat řádek
+      </button>
+      {lines.some((l) => l.text.trim()) && (
+        <div className="dp-tips-preview" aria-label="Náhled taháku">
+          <Tips lines={lines.filter((l) => l.text.trim())} />
+        </div>
+      )}
+    </div>
   );
 }
 

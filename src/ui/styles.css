@@ -534,6 +534,17 @@ details.help > .help-item { max-width: 90ch; }
 details.help > .help-item + .help-item { margin-top: 8px; }
 .help-item h4 { margin: 0 0 2px; font-size: 13px; font-weight: 700; }
 .help-item p { margin: 0 0 3px; }
+/* Tahák (27. 11. 2026): krátké řádky s ikonou, doplněk odsazený pod předchozím. */
+.tips { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; max-width: 64ch; }
+.tips > li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 9px; align-items: start; font-size: 14.5px; line-height: 1.4; }
+.tips > li.tip-sub { display: block; padding-left: 31px; margin-top: -2px; font-size: 13.5px; color: var(--muted); }
+.ti { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12.5px; font-weight: 800; line-height: 1; }
+.ti svg { width: 8px; height: 9px; fill: currentColor; margin-left: 2px; }
+.ti-go { background: var(--ink); color: var(--surface); }
+.ti-ok { background: color-mix(in srgb, var(--good) 20%, var(--surface)); color: var(--good); }
+.ti-warn { background: var(--warn-soft); color: var(--warn); }
+.ti-swap { background: var(--side-b-soft); color: var(--ink); }
+.ti-rec { background: var(--felt-soft); color: var(--felt); }
 .k { font-weight: 600; color: var(--muted); }
 
 /* Výsledek zápasu */
@@ -1575,10 +1586,6 @@ button.dp-tag.hit { color: var(--c); font-weight: 700; }
 
 .dp-detail { padding: 2px 8px 16px 20px; }
 .dp-detail h4 { margin: 12px 0 6px; font-size: 13px; }
-.dp-help { display: grid; grid-template-columns: 92px minmax(0, 75ch); gap: 6px 14px; margin: 0; font-size: 14px; }
-.dp-help > div { display: contents; }
-.dp-help dt { font-weight: 600; color: var(--muted); font-size: 13px; padding-top: 1px; }
-.dp-help dd { margin: 0; }
 .dp-facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .dp-facts span { font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; color: var(--muted); }
 button.dp-edit { margin-top: 12px; min-height: 30px; font-size: 13px; }
@@ -1598,9 +1605,12 @@ button.dp-edit { margin-top: 12px; min-height: 30px; font-size: 13px; }
 .dp-pick { display: grid; gap: 6px; padding-top: 4px; }
 .dp-pick-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .dp-pick-title { width: 70px; font-size: 12px; color: var(--muted); }
-.dp-help-field { display: grid; gap: 2px; margin-bottom: 10px; }
-.dp-help-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
-.dp-help-field textarea { width: 100%; max-width: 75ch; border: 1px solid var(--control); border-radius: 6px; padding: 6px 8px; background: var(--surface); font-size: 14px; line-height: 1.45; resize: vertical; }
+.dp-tips-edit { display: grid; gap: 6px; max-width: 760px; }
+.dp-tips-edit > .note { margin: 6px 0 2px; }
+.dp-tip-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto auto auto; gap: 6px; }
+.dp-tip-row input, .dp-tip-row select { width: 100%; min-width: 0; }
+.dp-tips-edit > button.link { justify-self: start; }
+.dp-tips-preview { margin-top: 6px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 8px; }
 
 .dp-skills-editor { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px 4px; margin-top: 12px; }
 .dp-skills-editor h2 { margin: 0; font-size: 16px; }
@@ -1622,8 +1632,8 @@ button.dp-edit { margin-top: 12px; min-height: 30px; font-size: 13px; }
   .dp-head > .dp-opt { display: none; }
   .dp-opt-inline { display: inline-block; }
   .dp-detail { padding-left: 4px; padding-right: 2px; }
-  .dp-help { grid-template-columns: 1fr; gap: 0; }
-  .dp-help dt { margin-top: 8px; }
+  .dp-tip-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .dp-tip-row input { grid-column: 1 / -1; grid-row: 2; }
   .dp-editor { padding: 12px; }
   .dp-editor-grid { grid-template-columns: 1fr; gap: 4px; }
   .dp-editor-grid > label, .dp-editor-label { padding-top: 10px; }

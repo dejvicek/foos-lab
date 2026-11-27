@@ -38,10 +38,13 @@ describe('stránka Disciplíny', () => {
     ]);
     const toggle = within(r).getByRole('button', { name: 'Penalta z místa proti brankáři' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(r).not.toHaveTextContent('střílet až z kontrolovaného míče');
+    expect(r).not.toHaveTextContent('3 dotyky');
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(r).toHaveTextContent('Cílstřílet až z kontrolovaného míče');
+    // tahák (27. 11. 2026): řádky s ikonou
+    const tips = within(r).getByRole('list', { name: 'Tahák' });
+    expect(within(tips).getAllByRole('listitem')[0]).toHaveTextContent('Nastav míč na trojce → 3 dotyky → střela z místa.');
+    expect(within(tips).getAllByRole('img').map((i) => i.getAttribute('aria-label'))).toEqual(['Co děláš', 'Co děláš', 'Pozor', 'Střídání']);
     expect(r).toHaveTextContent('2 kola po 20 pokusech, variantu si určí hráč');
     expect(within(r).queryByRole('button', { name: 'Upravit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Upravit štítky' })).toBeNull();
@@ -102,7 +105,7 @@ describe('stránka Disciplíny', () => {
     expect(rows()).toHaveLength(26);
   });
 
-  it('admin upraví disciplínu: název, doba míčku, štítky, nápověda; Obnovit výchozí', async () => {
+  it('admin upraví disciplínu: název, doba míčku, štítky, tahák; Obnovit výchozí', async () => {
     window.location.hash = '#/disciplines';
     const repo = memoryRepository({ players: roster, trainings: [] });
     render(<App repo={repo} />);
@@ -128,8 +131,20 @@ describe('stránka Disciplíny', () => {
     const tags = within(form).getByRole('group', { name: 'Štítky' });
     await user.click(within(tags).getByRole('button', { name: 'Čtení soupeře' })); // odebrat
     await user.click(within(tags).getByRole('button', { name: 'Dotahování' })); // přidat
-    await user.clear(within(form).getByLabelText('Pravidlo'));
-    await user.type(within(form).getByLabelText('Pravidlo'), 'Jeden tým drží míč.');
+    // tahák: přepsat řádek, smazat, přidat s jinou ikonou a posunout nahoru
+    const tipEdit = within(form).getByRole('group', { name: 'Tahák' });
+    await user.clear(within(tipEdit).getByLabelText('Text řádku 1'));
+    await user.type(within(tipEdit).getByLabelText('Text řádku 1'), 'Jeden tým drží míč.');
+    await user.click(within(tipEdit).getByRole('button', { name: 'Smazat řádek 2' }));
+    await user.click(within(tipEdit).getByRole('button', { name: '+ Přidat řádek' }));
+    expect(within(form).getByRole('button', { name: 'Uložit' })).toBeDisabled(); // prázdný řádek
+    expect(form).toHaveTextContent('Řádek taháku nesmí být prázdný.');
+    await user.selectOptions(within(tipEdit).getByLabelText('Druh řádku 2'), 'swap');
+    await user.type(within(tipEdit).getByLabelText('Text řádku 2'), 'Role se střídají.');
+    await user.click(within(tipEdit).getByRole('button', { name: 'Řádek 2 nahoru' }));
+    expect(within(within(tipEdit).getByLabelText('Náhled taháku')).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+      '⇄Role se střídají.', 'Jeden tým drží míč.',
+    ]);
     await user.click(within(form).getByRole('button', { name: 'Uložit' }));
 
     const r = row('Betonová zeď');
@@ -141,7 +156,14 @@ describe('stránka Disciplíny', () => {
     ]);
     await vi.waitFor(() =>
       expect(repo.snapshot().catalog).toEqual({
-        disciplines: { wall: { name: 'Betonová zeď', ballSec: 50, skills: ['tempo', 'control', 'comeback'], help: [{ text: 'Jeden tým drží míč.' }] } },
+        disciplines: {
+          wall: {
+            name: 'Betonová zeď',
+            ballSec: 50,
+            skills: ['tempo', 'control', 'comeback'],
+            tips: [{ kind: 'swap', text: 'Role se střídají.' }, { kind: 'go', text: 'Jeden tým drží míč.' }],
+          },
+        },
       }),
     );
 

@@ -1,5 +1,5 @@
 import { DISCIPLINES } from './disciplines';
-import { disciplineDuration, disciplineFacts, disciplineHelp, disciplineWho, MATCH_GENERAL_HELP, offeredDisciplines, disciplinePlaces } from './disciplineInfo';
+import { disciplineDuration, disciplineFacts, disciplineTips, disciplineWho, MATCH_GENERAL_HELP, offeredDisciplines, disciplinePlaces } from './disciplineInfo';
 
 describe('stránka Disciplíny – obsah', () => {
   it('nabízí jen nevyřazené disciplíny v pořadí rozpisu', () => {
@@ -10,12 +10,12 @@ describe('stránka Disciplíny – obsah', () => {
     expect(ids).toContain('chain');
   });
 
-  it('každá nabízená disciplína má vysvětlivku (Cíl / Provedení / …)', () => {
-    for (const d of offeredDisciplines()) expect(disciplineHelp(d.id).length, d.id).toBeGreaterThan(0);
-    expect(disciplineHelp('fiveBarControl').map((i) => i.name)).toEqual(['Udržení míče na pětce']);
+  it('každá nabízená disciplína má tahák (27. 11. 2026)', () => {
+    for (const d of offeredDisciplines()) expect(disciplineTips(d.id).length, d.id).toBeGreaterThan(0);
     // Start 0:3 bez Daně (18. 11. 2026)
-    expect(disciplineHelp('start03').map((i) => i.name)).toEqual(['Start 0:3']);
-    expect(disciplineHelp('singles').map((i) => i.name)).toEqual(['Normální leg']);
+    expect(disciplineTips('start03').map((l) => l.text).join(' ')).not.toMatch(/Daň|ztrát/);
+    // Jedničky mají vlastní tahák (dlouhý text sdílely s Normálním legem)
+    expect(disciplineTips('singles')).not.toEqual(disciplineTips('normal'));
   });
 
   it('délka, kdo hraje a podrobnosti jen z definice disciplíny', () => {
@@ -35,7 +35,6 @@ describe('stránka Disciplíny – obsah', () => {
     expect(disciplineFacts('start45')).toEqual(['2 kola, strany si prohodí role', 'hraje se: klubový trénink, duo']);
     expect(disciplineDuration('chain')).toEqual({ rounds: 1, min: 20 }); // 30 s × 40 pokusů
     expect(disciplineFacts('chain')).toEqual(['s bránícím soupeřem', 'hraje se: klubový trénink, duo']);
-    expect(disciplineHelp('chain').map((i) => i.name)).toEqual(['Řetězec']);
     expect(disciplineFacts('singles')).toEqual(['jen singly', 'hraje se: klubový trénink, duo']);
     expect(disciplineFacts('sim')).toEqual(['od 4 hráčů', 'hraje se: klubový trénink']);
   });
