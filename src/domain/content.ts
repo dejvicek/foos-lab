@@ -469,10 +469,10 @@ export const EXPLANATIONS: ExplanationGroup[] = [
         "name": "Role rozhodčího",
         "parts": [
           {
-            "text": "Kdo zrovna nehraje, je rozhodčí: první čekající u stolu 1, druhý u stolu 2 a tak dál. Rozhodčí hlídá kolo Zeď a čas kola a v Dani za ztrátu čárkuje ztráty a rozhoduje sporné ztráty. Rozhodnutí platí, nediskutuje se. Daň se hraje vždy s rozhodčím u každého stolu; ztráty se jinde nezapisují."
+            "text": "Kdo zrovna nehraje, je rozhodčí: první čekající u stolu 1, druhý u stolu 2 a tak dál. Rozhodčí hlídá kolo Zeď a v Dani za ztrátu čárkuje ztráty a rozhoduje sporné ztráty. Rozhodnutí platí, nediskutuje se. Daň se hraje vždy s rozhodčím u každého stolu; ztráty se jinde nezapisují."
           },
           {
-            "text": "Kolo končí dohraným legem, čas je jen pojistka, aby trénink držel čas: když vyprší, zapíše se aktuální stav a jde se dál. Aby se nedalo hrát na čas, rozhodčí vymáhá limity držení míče (10 s na pětce, 15 s na trojce). Pomalá hra je záměr jen v kole Zeď."
+            "text": "Aby se nedalo hrát na čas, rozhodčí vymáhá limity držení míče (10 s na pětce, 15 s na trojce). Pomalá hra je záměr jen v kole Zeď."
           }
         ]
       }
