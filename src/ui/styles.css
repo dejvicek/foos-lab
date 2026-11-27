@@ -952,9 +952,15 @@ td.rank { width: 1%; white-space: nowrap; }
 .wrap tr.top-1 .player-link { font-weight: 800; }
 
 /* Hranice pořadí (3 tréninky): čárkovaná čára v tabulce, pod ní šedě s tečkami postupu; vysvětlení jednou pod obdobím. */
-.wrap tr.cutoff td { padding: 0; height: 0; border-top: 2px dashed var(--control); border-bottom: 0; }
+/* Čára jako jeden vzor přes celou šířku, ne čárkovaný okraj buňky: Chrome sloučený okraj kreslí po sloupcích a čárky
+   pak na hranách sloupců „skáčou“ (27. 11. 2026). Řádek nad čarou bez vlastní linky – čára ji nahrazuje. */
+.wrap tr.cutoff td {
+  padding: 0; height: 2px; font-size: 0; line-height: 0; border: 0;
+  background: repeating-linear-gradient(90deg, var(--control) 0 6px, transparent 6px 11px);
+}
+.wrap tr:has(+ tr.cutoff) td { border-bottom: 0; }
 /* Nikdo nad čarou (všichni mají málo dat): čára hned pod záhlavím by nic neoddělovala – skrýt. */
-.wrap tr.cutoff:first-child td { border-top: 0; }
+.wrap tr.cutoff:first-child td { background: none; }
 .wrap tr.low-data .player-link { color: var(--muted); }
 /* Rozdíl +/− barevně i pod čarou, jako v souhrnu tréninku (19. 11. 2026, *rozhodnutí uživatele*). */
 .low-data td.pos { color: var(--felt); }
