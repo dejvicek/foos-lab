@@ -224,10 +224,10 @@ label { font-weight: 600; font-size: 13px; }
 .pause-banner .pb-ic { font-size: 11px; letter-spacing: 1px; }
 .pause-banner small { font-size: 13px; font-weight: 600; opacity: 0.85; }
 .pause-banner .pb-count { font-size: 20px; font-variant-numeric: tabular-nums; flex: none; }
-/* Slovo Pauza a odpočet zlatě (27. 11. 2026, *rozhodnutí uživatele*); na světlé liště „starozlatá“, na zlaté beze změny. */
-.pause-banner .pb-word, .pause-banner .pb-count { color: var(--gold); }
-.pause-banner.pre .pb-word { color: var(--felt); }
-.pause-banner.soon .pb-word, .pause-banner.soon .pb-count { color: inherit; }
+/* Ikona ❚❚, slovo Pauza a odpočet zlatě (27. 11. 2026, *rozhodnutí uživatele*); na světlé liště „starozlatá“, na zlaté beze změny. */
+.pause-banner .pb-ic, .pause-banner .pb-word, .pause-banner .pb-count { color: var(--gold); }
+.pause-banner.pre .pb-ic, .pause-banner.pre .pb-word { color: var(--felt); }
+.pause-banner.soon .pb-ic, .pause-banner.soon .pb-word, .pause-banner.soon .pb-count { color: inherit; }
 .pause-banner.soon { background: var(--gold); color: var(--gold-ink); }
 .pause-banner.pre {
   color: var(--ink); border-bottom: 1px solid var(--line-strong); font-weight: 700;
