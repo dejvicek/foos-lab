@@ -409,7 +409,7 @@ export function MyTable(props: Props) {
         />
         {tableRows(nx)}
         {up ? (
-          <div className="c-state live go" role="status">
+          <div className="c-state live" role="status">
             <span>● Na řadě{s.table !== null ? ` · stůl ${s.table}` : ''}</span>
             {/* Výrazné tlačítko místo odkazu (27. 11. 2026, *rozhodnutí uživatele*); ťuknout jde i kamkoli na kartu. */}
             <button type="button" className="c-go" onClick={() => go(nextIdx)} aria-label={`Otevřít ${nx.row.label}: ${roundName(nx)}`}>
