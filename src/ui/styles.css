@@ -747,7 +747,7 @@ button.help-ic[aria-expanded='true'] { color: var(--felt); background: none; }
 /* Karta Další kolo jako karta kola (19. 11. 2026): čárkovaný rám v barvě druhu kola – na řadě plně, čeká světle. */
 .round-card.next-bar { margin: 8px 0 0; border: 2px dashed var(--dc, var(--gold)); }
 .round-card.next-bar.wait { border-color: color-mix(in srgb, var(--dc, var(--gold)) 35%, transparent); }
-.next-bar .next-k { display: block; padding: 8px 12px 0; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.next-bar .next-k { display: block; padding: 8px 12px 0; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--felt); }
 .next-bar .tile-head { padding-top: 2px; }
 .next-bar .my-rule { display: none; }
 .next-bar .c-state.wait { font-weight: 600; }
