@@ -14,7 +14,6 @@ import { BlockEntry, GameProgress, hasRoundHelp, RoundHelp, type TapEntry, type 
 import { ReadyMirror, type ReadySlot } from './ScoreMirror';
 import type { ItemTiming } from './Timing';
 import { drillItemId, readyKeys, type ItemState, type PauseState } from '../../domain/queue';
-import { clockOf } from '../dates';
 import { drillCount } from '../../domain/drillTap';
 import { soloKey, soloMetric } from '../../domain/solo';
 import { warmupState } from '../../domain/warmup';
@@ -95,8 +94,6 @@ export function MyTable(props: Props) {
   const [help, setHelp] = useState(false);
   // Nápověda karty Další kolo (otazník v její hlavičce, 19. 11. 2026).
   const [nextHelp, setNextHelp] = useState(false);
-  // Během pauzy si hráč odklikl dohrané kolo (osa / šipky): ukázat ho místo karty Pauza, dokud se nevrátí (Otevřít).
-  const [peek, setPeek] = useState(false);
   const activeId = activeIdx >= 0 ? itemOf(list[activeIdx]) : null;
   // Další hra je na řadě: přepnout na ni – ne však z dohraného kola (tam ji nabídne lišta Další kolo).
   useEffect(() => {
@@ -107,7 +104,6 @@ export function MyTable(props: Props) {
   const i = Math.min(idx, list.length - 1);
   const a = list[i];
   const go = (j: number) => {
-    setPeek(true);
     setFix(false);
     setHelp(false);
     setNextHelp(false);
@@ -141,10 +137,8 @@ export function MyTable(props: Props) {
   /** Proč další utkání ještě nejde hrát (lišta Další kolo i proužek čekajícího kola). */
   const waitWhy = (x: Assignment, s: ItemState): { text: string; left?: number } => {
     if (s.waitingFor === 'training') return { text: 'Trénink ještě nezačal' };
-    // Pauza začne sama po dohrání utkání před ní (27. 11. 2026); běžící pauza drží další kolo do svého konce.
-    const p = props.pause;
-    if (s.waitingFor === 'pause' || (p?.state === 'waiting' && afterPause(x))) return { text: 'Po pauze – začne, až se dohrají všechna utkání před ní' };
-    if (p?.state === 'running' && p.endsAt !== undefined && afterPause(x)) return { text: `Po pauze ${p.min} min`, left: p.endsAt - now };
+    // Pauza začne sama po dohrání utkání před ní (27. 11. 2026); odpočet ukazuje lišta pauzy (varianta C), tady jen „Po pauze“.
+    if (s.waitingFor === 'pause' || (props.pause && afterPause(x))) return { text: 'Po pauze' };
     if (s.blockedBy?.length) {
       const mine = x.match ? (x.match.sideA.includes(playerId) ? x.match.sideA : x.match.sideB) : [];
       const opp = s.blockedBy.every((p) => !mine.includes(p)) && !!x.match;
@@ -285,113 +279,28 @@ export function MyTable(props: Props) {
   };
 
   /**
-   * Pauza jako kolo (27. 11. 2026, *rozhodnutí uživatele*, varianta A): pauza je další druh kola (grafit, šrafování)
-   * se stejnou kostrou jako kolo. Před pauzou zabere místo karty Další kolo („Další · Pauza“, čárkovaně); když běží,
-   * je hlavní kartou jako hrané kolo (plný rámeček, proužek Pauza běží) a místo zrcadla stolu je odpočet. Poslední
-   * minutu zezlátne: „Jdi ke stolu N“. Pauza začne sama po dohrání utkání před ní.
+   * Pauza (27. 11. 2026, *rozhodnutí uživatele*, varianta C „Lišta“): odpočet ukazuje lišta pod hlavičkou na všech
+   * stránkách (PauseBanner); Moje hry zůstávají jako mimo pauzu – karta Další kolo jen řekne „Po pauze“ a na ose je
+   * běžící pauza vyšší dílek (aktuální), dokud na ni moje další kolo čeká.
    */
   const pz = props.pause ?? null;
   const nx = nextIdx >= 0 ? list[nextIdx] : undefined;
   const nxs = nx ? stOf(nx) : undefined;
   const nextAfterPause = !!pz && !!nx && !!nxs && nxs.startedAt === undefined && (nxs.waitingFor === 'pause' || afterPause(nx));
-  const atPause = nextAfterPause && (isEnded || a.role === 'wait');
-  const pauseLeft = atPause && pz!.state === 'running' && pz!.endsAt !== undefined ? Math.max(0, pz!.endsAt - now) : null;
-  const pauseView = pauseLeft !== null && !peek && !fix;
-  const pauseSoon = pauseLeft !== null && pauseLeft <= 60_000;
-  const nxTable = nxs?.table ?? nx?.table;
-  const nxName = nx ? keepLast(rowName(nx.row, secOf(nx.row)?.id)) : '';
-  // Pauza na ose: první pauza za zobrazeným kolem.
+  const pauseLive = nextAfterPause && pz!.state === 'running';
+  // Pauza na ose: první pauza před mým dalším kolem.
   const livePause = (() => {
-    if (!pauseView) return undefined;
-    const from = segs.findIndex((x) => x.kind === 'round' && x.row === a.row);
-    const j = segs.findIndex((x, k) => k > from && x.kind === 'break');
-    return j >= 0 ? j : undefined;
+    if (!pauseLive) return undefined;
+    const to = segs.findIndex((x) => x.kind === 'round' && x.row === nx!.row);
+    for (let j = to - 1; j >= 0; j--) if (segs[j].kind === 'break') return j;
+    return undefined;
   })();
-  const pauseHead = (p: PauseState) => (
-    <div className="tile-head my-head t-pause">
-      <span className="tile-top">
-        <span className="tile-time">{p.endsAt !== undefined ? clockOf(p.endsAt - p.min * 60_000) : ''}</span>
-        <h2 className="tile-name">
-          <span className="pz-ic" aria-hidden="true">
-            ❚❚
-          </span>{' '}
-          Pauza
-        </h2>
-        <span className="tile-fmt" />
-      </span>
-      <span className="tile-sub">
-        <span>{p.min} min</span>
-        {p.endsAt !== undefined && <b className="tile-goal">do {clockOf(p.endsAt)}</b>}
-      </span>
-    </div>
-  );
-  /** Pauza místo karty Další kolo: čeká na dohrání kola, nebo běží a hráč si prohlíží dohrané kolo (Otevřít). */
-  const pauseNext =
-    atPause && !pauseView ? (
-      <article className="round-card next-bar pause-card wait rk-pause" aria-label={`Další: Pauza ${pz!.min} min`}>
-        <span className="next-k">Další</span>
-        {pauseHead(pz!)}
-        {pauseLeft !== null ? (
-          <div className="c-state wait" role="status">
-            <b>
-              <span aria-hidden="true">❚❚ </span>Pauza běží · <span className="count">{fmtDur(pauseLeft)}</span>
-            </b>
-            <button type="button" className="c-go" onClick={() => setPeek(false)}>
-              Otevřít <span aria-hidden="true">›</span>
-            </button>
-          </div>
-        ) : (
-          <div className="c-state wait" role="status">
-            <b>Začne, až se dohrají všechna utkání před ní</b>
-          </div>
-        )}
-      </article>
-    ) : null;
-  const pauseCard = pauseView ? (
-    <article className="round-card my-card pause-card rk-pause st-play" aria-label={`Pauza ${pz!.min} min`}>
-      {pauseHead(pz!)}
-      {nx && (
-        <>
-          <p className="pz-then">Pak {nxName}</p>
-          {tableRows(nx)}
-        </>
-      )}
-      {/* Každá informace jednou (27. 11. 2026, *rozhodnutí uživatele*): karta říká co a kdy, odpočet je jen ve velkém poli. */}
-      {pauseSoon ? (
-        <div className="c-state live soon" role="status">
-          <span>{nxTable !== undefined ? `Jdi ke stolu ${nxTable}` : 'Pauza končí'}</span>
-        </div>
-      ) : (
-        <div className="c-state live play" role="status">
-          <span>
-            <span aria-hidden="true">❚❚ </span>Pauza běží
-          </span>
-        </div>
-      )}
-    </article>
-  ) : null;
-  const pauseZone = pauseView ? (
-    <div className="my-zone">
-      <div className={`pause-zone${pauseSoon ? ' soon' : ''}`} role="timer" aria-label={`Pauza: zbývá ${fmtDur(pauseLeft!)}`}>
-        <div className="pz-who">
-          <span>{pauseSoon ? 'Konec pauzy za' : 'Zbývá'}</span>
-        </div>
-        <div className="pz-box">
-          <b>{fmtDur(pauseLeft!)}</b>
-          <span className="pz-drain" aria-hidden="true">
-            <i style={{ width: `${Math.min(100, (pauseLeft! / (pz!.min * 60_000)) * 100)}%` }} />
-          </span>
-        </div>
-      </div>
-    </div>
-  ) : null;
 
   /**
    * Karta Další kolo (jen u dohraného kola) jako karta kola (19. 11. 2026, *rozhodnutí uživatele*): hlavička a stůl
    * jako v Rozpisu, čárkovaný rám v barvě druhu kola (na řadě plně, čeká světle); proužek Na řadě → Otevřít, jinak důvod.
    */
   const nextBar = (() => {
-    if (atPause) return pauseNext;
     if (!(isEnded || (a.role === 'wait' && nextIdx >= 0)) || nextIdx < 0) return null;
     const nx = list[nextIdx];
     const s = stOf(nx)!;
@@ -404,7 +313,7 @@ export function MyTable(props: Props) {
         // Kolo na řadě otevře ťuknutí kamkoli na kartu (tlačítka v ní – nápověda, Otevřít – dělají své).
         onClick={up ? (e) => !(e.target as HTMLElement).closest('button, a') && go(nextIdx) : undefined}
       >
-        <span className="next-k">Další kolo{w?.left !== undefined ? ' · po pauze' : ''}</span>
+        <span className="next-k">Další kolo</span>
         <RoundTileHead
           a={nx}
           name={keepLast(rowName(nx.row, secOf(nx.row)?.id))}
@@ -524,11 +433,11 @@ export function MyTable(props: Props) {
       <MyTimeline
         segs={segs}
         livePause={livePause}
-        current={pauseView ? -1 : i}
+        current={i}
         played={played}
         // Vyšší dílek = aktuální kolo: na řadě / rozehrané plnou barvou, jinak moje další kolo, které na něco čeká,
         // světle jako neodehrané (19. 11. 2026, *rozhodnutí uživatele*).
-        active={pauseView ? undefined : activeIdx >= 0 ? activeIdx : firstOpen >= 0 ? firstOpen : undefined}
+        active={pauseLive ? undefined : activeIdx >= 0 ? activeIdx : firstOpen >= 0 ? firstOpen : undefined}
         activeWaits={activeIdx < 0}
         activeOnTurn={activeIdx >= 0 && stOf(list[activeIdx])?.state === 'ready'}
         startTime={training.startTime}
@@ -536,13 +445,6 @@ export function MyTable(props: Props) {
         prev={{ disabled: i === 0, onClick: () => go(i - 1) }}
         next={{ disabled: i === list.length - 1, onClick: () => go(i + 1) }}
       />
-      {pauseView ? (
-        <>
-          {pauseCard}
-          {pauseZone}
-        </>
-      ) : (
-        <>
       {nextBar}
       {/* Po mém posledním kole „Tvůj trénink“ (20. 11. 2026). */}
       {nextIdx < 0 && own.length > 0 && own.every((x) => x.s!.endedAt !== undefined) && <TrainingRecap training={training} playerId={playerId} />}
@@ -566,8 +468,6 @@ export function MyTable(props: Props) {
         )}
       </article>
       {zone}
-        </>
-      )}
     </section>
   );
 }

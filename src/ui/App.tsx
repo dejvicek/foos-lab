@@ -12,6 +12,7 @@ import type { AppVersion } from '../storage/appVersion';
 import { useAppVersion } from './useAppVersion';
 import { reloadApp } from './reload';
 import { AuthHeader, MainNav } from './components/MainNav';
+import { PauseBanner } from './components/PauseBanner';
 import { LadderPage } from './pages/LadderPage';
 import { DisciplinesPage } from './pages/DisciplinesPage';
 import { TemplatesPage } from './pages/TemplatesPage';
@@ -319,6 +320,8 @@ function SignedIn({
         viewAs={viewAs}
         onViewAs={setViewAs}
       />
+      {/* Pauza běžícího tréninku, kterého se účastním: lišta na všech stránkách (27. 11. 2026, varianta C). */}
+      <PauseBanner training={active?.training ?? null} />
       {news.banner && route.page !== 'patch-notes' && (
         <div className="update-banner news-banner" role="status">
           Appka má novou verzi {APP_VERSION}.{' '}

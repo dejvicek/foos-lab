@@ -76,28 +76,23 @@ export function FlowBar({ queue, states, pauses, now, started, manage, onStartTr
  * (všechna utkání před ní zahájená) začne sama po jejich dohrání (27. 11. 2026); organizátor ji může
  * zahájit hned nebo ji přeskočit (Spustit další kolo).
  */
-export function PauseInline({ p, current, now, manage, onStartPause, onNextRound }: {
+export function PauseInline({ p, current, manage, onStartPause, onNextRound }: {
   p: PauseState;
   current: boolean;
-  now: number;
   manage: boolean;
   onStartPause(id: string): void;
   onNextRound(id: string): void;
 }) {
   if (p.state === 'over') return null;
+  // Odpočet běžící pauzy je v liště pauzy pod hlavičkou (27. 11. 2026, varianta C); v řádku jen ovládání organizátora.
   if (p.state === 'running')
-    return (
+    return manage ? (
       <span className="pause-inline">
-        <span>
-          zbývá <strong>{fmtDur((p.endsAt ?? now) - now)}</strong>
-        </span>
-        {manage && (
-          <button type="button" className="ghost" onClick={() => onNextRound(p.id)}>
-            Spustit další kolo hned
-          </button>
-        )}
+        <button type="button" className="ghost" onClick={() => onNextRound(p.id)}>
+          Spustit další kolo hned
+        </button>
       </span>
-    );
+    ) : null;
   if (!current) return null;
   return (
     <span className="pause-inline">

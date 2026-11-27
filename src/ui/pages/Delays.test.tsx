@@ -351,19 +351,22 @@ describe('pauza v Trénink tabu', () => {
     expect(within(row).getByRole('button', { name: 'Odebrat pauzu' })).toBeInTheDocument();
     await user.click(start);
     const running = screen.getByRole('button', { name: 'Spustit další kolo hned' }).closest('tr')!;
-    expect(running).toHaveTextContent('zbývá 10:00');
+    // odpočet je v liště pauzy pod hlavičkou, v řádku jen ovládání (varianta C, 27. 11. 2026)
+    expect(screen.getByRole('timer')).toHaveTextContent('10:00');
+    expect(running).not.toHaveTextContent('zbývá');
     // zahájená pauza: délka jde změnit, přesun ani odebrání ne
     expect(within(running).queryByRole('button', { name: 'Odebrat pauzu' })).toBeNull();
     expect(within(running).queryByRole('button', { name: 'Přesunout pauzu' })).toBeNull();
     expect(running).not.toHaveAttribute('draggable', 'true');
     await user.selectOptions(within(running).getByRole('combobox', { name: 'Délka pauzy' }), '15');
     await vi.waitFor(() => expect(repo.snapshot().trainings[0].breaks).toEqual([{ after: 1, min: 15 }]));
-    expect(screen.getByRole('button', { name: 'Spustit další kolo hned' }).closest('tr')).toHaveTextContent('zbývá 15:00');
+    expect(screen.getByRole('timer')).toHaveTextContent('15:00');
     await user.click(screen.getByRole('button', { name: 'Spustit další kolo hned' }));
     // (čekání na uložení délky výše posunulo falešné hodiny o pár ms)
     await vi.waitFor(() => expect(repo.snapshot().trainings[0].playTimes?.['pause|0']).toEqual({ startedAt: at(18, 3), endedAt: expect.any(Number) }));
     expect(screen.queryByRole('button', { name: /Spustit další kolo/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Odebrat pauzu' })).toBeNull();
+    expect(screen.queryByRole('timer')).toBeNull();
   });
 
   it('po dohrání kola začne pauza sama: odpočet bez zahájení (27. 11. 2026)', async () => {
@@ -373,7 +376,7 @@ describe('pauza v Trénink tabu', () => {
     await screen.findByRole('table', { name: 'Rozpis tréninku' });
     expect(screen.queryByRole('button', { name: 'Zahájit pauzu hned' })).toBeNull();
     const row = screen.getByRole('button', { name: 'Spustit další kolo hned' }).closest('tr')!;
-    expect(row).toHaveTextContent('zbývá 9:00');
+    expect(screen.getByRole('timer')).toHaveTextContent('9:00');
     // běžící pauza je pevná, i když ji nikdo nezahájil ručně
     expect(within(row).queryByRole('button', { name: 'Odebrat pauzu' })).toBeNull();
     expect(row).not.toHaveAttribute('draggable', 'true');
@@ -486,7 +489,7 @@ describe('Moje hry otevře rozehranou hru', () => {
     expect(within(mine).getByRole('button', { name: 'Připraven' })).toBeInTheDocument();
   });
 
-  it('pauza běží (začala sama po dohrání kola): karta Pauza s odpočtem; dohrané kolo jde otevřít a zase zpět (27. 11. 2026)', async () => {
+  it('pauza běží (začala sama po dohrání kola): lišta pauzy s odpočtem, Moje hry jako mimo pauzu, na ose pauza (27. 11. 2026, varianta C)', async () => {
     vi.setSystemTime(new Date(2026, 10, 2, 21, 12)); // plánovaný rozpis dávno skončil, reálně se hraje pozadu
     const auth = memoryAuth({ players: players.map((p) => ({ id: p.id, name: p.name })), signedIn: { playerId: 'id1', isAdmin: false, mustChangePassword: false } });
     const paused: Training = {
@@ -497,31 +500,27 @@ describe('Moje hry otevře rozehranou hru', () => {
     window.location.hash = '#/my-games';
     render(<App repo={memoryRepository({ players, trainings: [paused] })} auth={auth} />);
     const mine = await screen.findByRole('region', { name: 'Moje kolo' });
-    const card = within(mine).getByRole('article', { name: 'Pauza 10 min' });
-    expect(card).toHaveClass('my-card', 'st-play');
-    expect(within(card).getByRole('status')).toHaveTextContent(/^❚❚ Pauza běží$/);
-    expect(card).toHaveTextContent('do 21:18');
-    // odpočet jen jednou – ve velkém poli (27. 11. 2026)
-    expect(within(mine).getByRole('timer')).toHaveTextContent(/^Zbývá6:00$/);
-    expect(within(mine).getAllByText('6:00')).toHaveLength(1);
-    expect(mine).not.toHaveTextContent(/organizátor/);
-    // osa: ▼ a vyšší dílek má pauza; dohrané kolo 1 jen plnou barvou
-    expect(mine.querySelector('.pz.live.cur')).not.toBeNull();
+    const banner = screen.getByRole('timer');
+    expect(banner).toHaveClass('pause-banner');
+    expect(banner).toHaveTextContent('Pauza');
+    expect(banner).toHaveTextContent('do 21:18');
+    expect(banner).toHaveTextContent('6:00');
+    // Moje hry: dohrané kolo 1 a Další kolo „Po pauze“ (odpočet jen v liště)
+    const next = mine.querySelector('.next-bar.wait') as HTMLElement;
+    expect(within(next).getByRole('status')).toHaveTextContent(/^Po pauze$/);
+    expect(mine).not.toHaveTextContent('6:00');
+    expect(document.body).not.toHaveTextContent(/organizátor/);
+    // osa: vyšší dílek má běžící pauza, ▼ zobrazené kolo 1
+    expect(mine.querySelector('.pz.live')).not.toBeNull();
     const seg = (n: number) => within(mine).getByRole('button', { name: new RegExp(`^${n}\\. kolo:`) });
-    expect(seg(1)).toHaveClass('done');
-    expect(seg(1)).not.toHaveClass('cur');
+    expect(seg(1)).toHaveClass('done', 'cur');
     expect(seg(2)).not.toHaveClass('live');
-    const user = userEvent.setup();
-    await user.click(seg(1));
-    expect(within(mine).queryByRole('article', { name: 'Pauza 10 min' })).toBeNull();
-    expect(seg(1)).toHaveClass('cur');
-    const next = within(mine).getByRole('article', { name: 'Další: Pauza 10 min' });
-    expect(next).toHaveTextContent('Pauza běží');
-    await user.click(within(next).getByRole('button', { name: 'Otevřít' }));
-    expect(within(mine).getByRole('article', { name: 'Pauza 10 min' })).toBeInTheDocument();
+    // lišta je i na jiných stránkách
+    await userEvent.setup().click(within(screen.getByRole('navigation', { name: 'Hlavní navigace' })).getByRole('button', { name: 'Žebříčky' }));
+    expect(screen.getByRole('timer')).toHaveTextContent('6:00');
   });
 
-  it('poslední minuta pauzy: zlatě „Jdi ke stolu 1“', async () => {
+  it('poslední minuta pauzy: lišta zlatě „Pauza končí“', async () => {
     vi.setSystemTime(new Date(2026, 10, 2, 21, 17, 30));
     const auth = memoryAuth({ players: players.map((p) => ({ id: p.id, name: p.name })), signedIn: { playerId: 'id1', isAdmin: false, mustChangePassword: false } });
     const paused: Training = {
@@ -531,15 +530,16 @@ describe('Moje hry otevře rozehranou hru', () => {
     };
     window.location.hash = '#/my-games';
     render(<App repo={memoryRepository({ players, trainings: [paused] })} auth={auth} />);
-    const mine = await screen.findByRole('region', { name: 'Moje kolo' });
-    expect(within(within(mine).getByRole('article', { name: 'Pauza 10 min' })).getByRole('status')).toHaveTextContent(/^Jdi ke stolu 1$/);
-    expect(within(mine).getByRole('timer')).toHaveTextContent(/^Konec pauzy za0:30$/);
-    expect(within(mine).getByRole('timer')).toHaveClass('soon');
+    await screen.findByRole('region', { name: 'Moje kolo' });
+    const banner = screen.getByRole('timer');
+    expect(banner).toHaveClass('soon');
+    expect(banner).toHaveTextContent('Pauza končí');
+    expect(banner).toHaveTextContent('0:30');
   });
 });
 
 describe('pauza v Moje hry: před pauzou (27. 11. 2026)', () => {
-  it('pauza běží a moje další kolo čeká i na hráče z kola po pauze: karta Pauza přesto nahoře (bug 27. 11. 2026)', async () => {
+  it('pauza běží a moje další kolo čeká i na hráče z kola po pauze: přesto „Po pauze“ a pauza na ose (bug 27. 11. 2026)', async () => {
     vi.setSystemTime(new Date(2026, 10, 2, 18, 12));
     const seven: Player[] = Array.from({ length: 7 }, (_, i) => ({ id: `id${i + 1}`, name: `H${i + 1}`, order: i, archived: false }));
     const base: Training = { ...t, attendees: seven.map((p) => p.id), plan: { warmupPasses: 2, penaltyKeeper: 4 }, breaks: [{ after: 2, min: 10 }], durationMin: 120 };
@@ -560,14 +560,15 @@ describe('pauza v Moje hry: před pauzou (27. 11. 2026)', () => {
     window.location.hash = '#/my-games';
     render(<App repo={memoryRepository({ players: seven, trainings: [tr] })} auth={auth} />);
     const region = await screen.findByRole('region', { name: 'Moje kolo' });
-    const card = within(region).getByRole('article', { name: 'Pauza 10 min' });
-    expect(within(card).getByRole('status')).toHaveTextContent('Pauza běží');
-    expect(region.querySelector('.pz.live.cur')).not.toBeNull();
+    expect(screen.getByRole('timer')).toHaveTextContent('Pauza');
+    // Další kolo: „Po pauze“, ne „Čeká se na hráče“
+    expect(within(region.querySelector('.next-bar') as HTMLElement).getByRole('status')).toHaveTextContent(/^Po pauze$/);
+    expect(region.querySelector('.pz.live')).not.toBeNull();
     expect(region.querySelector('.seg.live')).toBeNull(); // během pauzy je „aktuální“ pauza, ne kolo po ní
   });
 
 
-  it('moje utkání skončilo, druhý stůl ještě hraje: místo Další kolo karta Pauza, která začne sama', async () => {
+  it('moje utkání skončilo, druhý stůl ještě hraje: lišta „Pauza 10 min – začne, až…“, Další kolo „Po pauze“', async () => {
     const eight: Player[] = Array.from({ length: 8 }, (_, i) => ({ id: `id${i + 1}`, name: `H${i + 1}`, order: i, archived: false }));
     const base: Training = { ...t, attendees: eight.map((p) => p.id), plan: { normal: 2 }, breaks: [{ after: 1, min: 10 }] };
     const row = buildSchedule(base).sections.flatMap((x) => x.rows).find((r) => r.kind !== 'break')!;
@@ -583,10 +584,12 @@ describe('pauza v Moje hry: před pauzou (27. 11. 2026)', () => {
     window.location.hash = '#/my-games';
     render(<App repo={memoryRepository({ players: eight, trainings: [tr] })} auth={auth} />);
     const region = await screen.findByRole('region', { name: 'Moje kolo' });
-    const next = within(region).getByRole('article', { name: 'Další: Pauza 10 min' });
-    expect(next).toHaveTextContent('Začne, až se dohrají všechna utkání před ní');
-    expect(region).not.toHaveTextContent(/organizátor/);
-    expect(within(region).queryByRole('timer')).toBeNull();
+    expect(within(region.querySelector('.next-bar') as HTMLElement).getByRole('status')).toHaveTextContent(/^Po pauze$/);
+    const banner = document.querySelector('.pause-banner.pre') as HTMLElement;
+    expect(banner).toHaveTextContent('Pauza 10 min');
+    expect(banner).toHaveTextContent('začne, až se dohrají všechna utkání před ní');
+    expect(document.body).not.toHaveTextContent(/organizátor/);
+    expect(screen.queryByRole('timer')).toBeNull();
   });
 });
 

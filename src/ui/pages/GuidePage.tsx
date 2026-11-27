@@ -105,8 +105,8 @@ export function GuidePage({ signedIn, onBack }: { signedIn: boolean; onBack(): v
                 buď „Na řadě · stůl N“ se zlatým tlačítkem <b>Otevřít ›</b> (ťuknout jde i kamkoli na kartu), nebo na co se čeká – „Čeká se na stůl“, „Čeká se na soupeře (jména)“.
               </Li>
               <Li i="❚❚">
-                <b>Pauza</b> vypadá jako kolo, jen šedě a šrafovaně. Začne sama, jakmile se dohrají všechna utkání před ní. Do té doby je místo Dalšího kola
-                karta „Další · Pauza“; když běží, je nahoře karta Pauza s odpočtem a s tím, co hraješ potom. Poslední minutu zezlátne: „Jdi ke stolu“.
+                <b>Pauza</b> začne sama, jakmile se dohrají všechna utkání před ní. Pod hlavičkou appky je pak na každé stránce lišta s odpočtem
+                („Pauza do 19:42“); poslední minutu zezlátne. Karta Další kolo mezitím ukazuje „Po pauze“ a na časové ose je pauza vyšší dílek.
               </Li>
               <Li i="★">
                 Po tvém posledním kole ukáže karta <b>Tvůj trénink</b> dnešní místo, rozdíl skóre, legy, cvičení a posun v žebříčku.

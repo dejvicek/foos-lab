@@ -262,7 +262,7 @@ export function TrainingPage({
     for (const [key, k] of pauseRows(schedule)) {
       const p = pauseList[k];
       if (p)
-        pauseSlots.set(key, <PauseInline p={p} current={cur?.id === p.id} now={pauseNow} manage={manage} onStartPause={onStartPause} onNextRound={onNextRound} />);
+        pauseSlots.set(key, <PauseInline p={p} current={cur?.id === p.id} manage={manage} onStartPause={onStartPause} onNextRound={onNextRound} />);
     }
   }
   const flowBar = (showPause: boolean) => schedule && queueInfo && (
