@@ -25,7 +25,7 @@ export interface ItemState {
   state: ItemStateKind;
   /** U neaktivního utkání: hráči, kteří ještě hrají / čekají na dřívější utkání. */
   blockedBy?: PlayerId[];
-  /** Čeká na organizátora: zahájení tréninku, nebo pauzu / spuštění dalšího kola. */
+  /** Čeká na zahájení tréninku (organizátor), nebo na pauzu (začne sama po dohrání utkání před ní). */
   waitingFor?: 'training' | 'pause';
 }
 
@@ -81,10 +81,11 @@ export function runQueue(queue: QueueEntry[], times: PlayTimes, tables: number[]
   let barrier: number | null = origin;
   let waitingFor: 'training' | 'pause' | undefined = origin === null ? 'training' : undefined;
   let k = 0;
+  const ends = pauseEnds(queue, times);
 
   for (const e of queue) {
     if (e.kind === 'pause') {
-      const end = pauseEnd(times[pauseId(k++)], e.min);
+      const end = ends[k++];
       if (barrier !== null) {
         barrier = end;
         waitingFor = end === null ? 'pause' : undefined;
@@ -197,17 +198,58 @@ function trainingStart(queue: QueueEntry[], times: PlayTimes): number | null {
   return Number.isFinite(first) ? first : null;
 }
 
-/** Konec pauzy: ruční spuštění kola, jinak zahájení pauzy + její délka; null = čeká na organizátora. */
-function pauseEnd(p: { startedAt?: number; endedAt?: number } | undefined, min: number): number | null {
-  if (p?.endedAt !== undefined) return p.endedAt;
-  if (p?.startedAt !== undefined) return p.startedAt + min * 60_000;
-  return null;
+/**
+ * Začátek a konec každé pauzy ve frontě (27. 11. 2026, *rozhodnutí uživatele*): pauza začne sama, jakmile skončí
+ * všechna utkání mezi ní a předchozí pauzou (začátek = konec posledního z nich; pauza hned po pauze navazuje na její
+ * konec). Nic se nezapisuje – všechna zařízení to spočítají stejně. Ruční zápis má přednost: `pause|k` started_at
+ * (starší tréninky, pojistka organizátora) a ended_at (Spustit další kolo hned). null = pauza ještě nezačala.
+ */
+function pauseTimes(queue: QueueEntry[], times: PlayTimes): { start: number | null; end: number | null }[] {
+  const out: { start: number | null; end: number | null }[] = [];
+  let prevEnd: number | null = trainingStart(queue, times);
+  let last: number | null = null;
+  let open = false;
+  let any = false;
+  for (const e of queue) {
+    if (e.kind === 'item') {
+      any = true;
+      const end = times[e.id]?.endedAt;
+      if (end === undefined) open = true;
+      else last = last === null ? end : Math.max(last, end);
+      continue;
+    }
+    const p = times[pauseId(out.length)];
+    const auto = open ? null : any ? last : prevEnd;
+    const start = p?.startedAt ?? auto;
+    const end = p?.endedAt ?? (start === null ? null : start + e.min * 60_000);
+    out.push({ start, end });
+    prevEnd = end;
+    last = null;
+    open = false;
+    any = false;
+  }
+  return out;
+}
+
+const pauseEnds = (queue: QueueEntry[], times: PlayTimes): (number | null)[] => pauseTimes(queue, times).map((x) => x.end);
+
+/**
+ * Časy utkání doplněné o začátky pauz, které začaly samy (nejsou zapsané): pro pravidla nad zápisy pauz
+ * („zahájená pauza se nehýbe“, breaks.ts), aby platila i pro pauzu, která začala po dohrání kola.
+ */
+export function withPauseStarts(queue: QueueEntry[], times: PlayTimes, nowMs: number): PlayTimes {
+  const out: PlayTimes = { ...times };
+  pauseTimes(queue, times).forEach(({ start }, k) => {
+    const id = pauseId(k);
+    if (start !== null && start <= nowMs && out[id] === undefined) out[id] = { startedAt: start };
+  });
+  return out;
 }
 
 export interface PauseState {
   id: string;
   min: number;
-  /** waiting = čeká na organizátora, running = běží, over = skončila / další kolo spuštěno */
+  /** waiting = čeká na dohrání utkání před ní, running = běží, over = skončila / další kolo spuštěno */
   state: 'waiting' | 'running' | 'over';
   endsAt?: number;
 }
@@ -216,13 +258,15 @@ export interface PauseState {
 export function pauseStates(queue: QueueEntry[], times: PlayTimes, nowMs: number): PauseState[] {
   let k = 0;
   const ended = times[TRAINING_ITEM]?.endedAt !== undefined;
+  const pt = pauseTimes(queue, times);
   return queue.flatMap((e): PauseState[] => {
     if (e.kind !== 'pause') return [];
+    const { start, end } = pt[k];
     const id = pauseId(k++);
-    if (ended) return [{ id, min: e.min, state: 'over' as const }];
-    const end = pauseEnd(times[id], e.min);
-    if (end === null) return [{ id, min: e.min, state: 'waiting' as const }];
-    return [{ id, min: e.min, state: end > nowMs ? ('running' as const) : ('over' as const), ...(end > nowMs ? { endsAt: end } : {}) }];
+    if (ended || (end !== null && end <= nowMs)) return [{ id, min: e.min, state: 'over' as const }];
+    // Ještě nezačala: utkání před ní se dohrávají, nebo navazuje na pauzu, která ještě běží.
+    if (end === null || start === null || start > nowMs) return [{ id, min: e.min, state: 'waiting' as const }];
+    return [{ id, min: e.min, state: 'running' as const, endsAt: end }];
   });
 }
 

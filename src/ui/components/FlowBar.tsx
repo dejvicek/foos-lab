@@ -30,7 +30,7 @@ export function currentPause(queue: QueueEntry[], states: Map<string, ItemState>
   return null;
 }
 
-/** PRD 4.8: zahájení tréninku a pauzy řídí organizátor. */
+/** PRD 4.8: trénink zahajuje organizátor; pauza začne sama po dohrání utkání před ní (27. 11. 2026). */
 export function FlowBar({ queue, states, pauses, now, started, manage, onStartTraining, onStartPause, onNextRound, showPause = true }: Props) {
   if (!started)
     return (
@@ -54,12 +54,12 @@ export function FlowBar({ queue, states, pauses, now, started, manage, onStartTr
         </span>
       ) : (
         <span>
-          Pauza {p.min} min{manage ? '' : ' – další kolo spustí organizátor'}.
+          Pauza {p.min} min začne, až se dohrají všechna utkání před ní.
         </span>
       )}
       {manage && p.state === 'waiting' && (
         <button type="button" onClick={() => onStartPause(p.id)}>
-          Zahájit pauzu
+          Zahájit pauzu hned
         </button>
       )}
       {manage && (
@@ -73,7 +73,8 @@ export function FlowBar({ queue, states, pauses, now, started, manage, onStartTr
 
 /**
  * Ovládání pauzy přímo v jejím řádku rozpisu: běžící pauza ukazuje odpočet, pauza na řadě
- * (všechna utkání před ní zahájená) nabízí organizátorovi Zahájit pauzu / Spustit další kolo.
+ * (všechna utkání před ní zahájená) začne sama po jejich dohrání (27. 11. 2026); organizátor ji může
+ * zahájit hned nebo ji přeskočit (Spustit další kolo).
  */
 export function PauseInline({ p, current, now, manage, onStartPause, onNextRound }: {
   p: PauseState;
@@ -103,14 +104,14 @@ export function PauseInline({ p, current, now, manage, onStartPause, onNextRound
       {manage ? (
         <>
           <button type="button" onClick={() => onStartPause(p.id)}>
-            Zahájit pauzu
+            Zahájit pauzu hned
           </button>
           <button type="button" className="ghost" onClick={() => onNextRound(p.id)}>
             Spustit další kolo
           </button>
         </>
       ) : (
-        <span className="muted">další kolo spustí organizátor</span>
+        <span className="muted">začne po dohrání kola</span>
       )}
     </span>
   );

@@ -752,6 +752,38 @@ button.help-ic[aria-expanded='true'] { color: var(--felt); background: none; }
 .next-bar .my-rule { display: none; }
 .next-bar .c-state.wait { font-weight: 600; }
 .next-bar .c-state .count { font-size: 18px; font-weight: 800; }
+/* Pauza jako kolo (27. 11. 2026, *rozhodnutí uživatele*, varianta A): grafit + šrafování, stejná kostra jako kolo –
+   karta (Další / běží), proužek, místo zrcadla odpočet ve stejném rámu; poslední minuta zlatě. */
+.my-table .rk-pause { --dc: var(--k-pause); }
+.pz { position: relative; }
+.pz.live { height: 10px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--k-pause) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1.5px var(--k-pause); }
+.pz.cur::before {
+  content: ''; position: absolute; left: 50%; top: -8px; transform: translateX(-50%);
+  border: 5px solid transparent; border-top: 6px solid var(--ink); border-bottom: 0;
+}
+.pause-card .pz-ic { font-size: 12px; letter-spacing: 1px; color: var(--k-pause); vertical-align: 2px; margin-right: 2px; }
+.round-card.next-bar.pause-card {
+  border-color: color-mix(in srgb, var(--k-pause) 55%, transparent);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--k-pause) 6%, transparent) 0 6px, transparent 6px 12px), var(--surface);
+}
+.pause-card .pz-then { margin: 0 12px 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.pause-card .c-state .count { font-size: 18px; font-weight: 800; }
+.my-card .c-state.live.soon { background: var(--gold); color: var(--gold-ink); }
+.pause-zone { border: 2px solid var(--k-pause); border-radius: 14px; padding: 8px; background: var(--surface); display: grid; gap: 6px; }
+.pz-who { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 700; }
+.pz-who span:last-child { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pz-box {
+  min-height: 150px; border-radius: 10px; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 12px; text-align: center;
+  color: var(--side-b-ink); background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.07) 0 8px, transparent 8px 16px), var(--side-b);
+}
+.pz-box b { font-size: 64px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.pz-box small { font-size: 13px; font-weight: 700; opacity: 0.85; }
+.pz-drain { width: 200px; max-width: 100%; height: 6px; border-radius: 3px; background: rgb(255 255 255 / 0.22); overflow: hidden; }
+.pz-drain i { display: block; height: 100%; background: var(--gold); }
+.pause-zone.soon { border-color: var(--gold); }
+.pause-zone.soon .pz-box { background: var(--gold); color: var(--gold-ink); }
+.pause-zone.soon .pz-drain { background: color-mix(in srgb, var(--gold-ink) 18%, transparent); }
+.pause-zone.soon .pz-drain i { background: var(--gold-ink); }
 .my-zone { display: grid; gap: 8px; margin-top: 8px; }
 .my-zone > .big-action { min-height: 46px; border-radius: 10px; font-size: 16px; font-weight: 800; background: var(--gold); color: var(--gold-ink); border: 0; }
 .my-zone > .note { margin: 0; text-align: center; }
@@ -1629,9 +1661,9 @@ button.tpl-tab.add { color: var(--felt); }
 .tpl-sec h3 { margin: 0; padding-bottom: 5px; border-bottom: 1px solid var(--line-strong); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .tpl-sec h3 i { width: 9px; height: 9px; border-radius: 2px; }
 /* Druh disciplíny v časovém pruhu (12. 11. 2026 znovu barevně): cvičení modře, zápasy zeleně, simulace fialově. */
-:root { --k-drill: #2d5fa8; --k-match: #2f7d57; --k-sim: #8a4fb8; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; } }
-:root[data-theme='dark'] { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; }
+:root { --k-drill: #2d5fa8; --k-match: #2f7d57; --k-sim: #8a4fb8; --k-pause: #3a3936; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; --k-pause: #c9ccd2; } }
+:root[data-theme='dark'] { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; --k-pause: #c9ccd2; }
 .tpl-sec h3 i.k-drill, .tt-strip.k-drill { background: var(--k-drill); }
 .tpl-sec h3 i.k-match, .tt-strip.k-match { background: var(--k-match); }
 .tpl-sec h3 i.k-sim, .tt-strip.k-sim { background: var(--k-sim); }

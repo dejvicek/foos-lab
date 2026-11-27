@@ -102,7 +102,11 @@ export function GuidePage({ signedIn, onBack }: { signedIn: boolean; onBack(): v
               </Li>
               <Li i="–">
                 Když v kole nehraješ, je v kartě „Volno“. Po dohraném utkání je nad ním karta <b>Další kolo</b> (stůl, soupeři, nápověda pod otazníkem):
-                buď „Na řadě“ s odkazem Otevřít, nebo na co se čeká – „Čeká se na stůl“, „Čeká se na soupeře (jména)“, nebo pauza s odpočtem.
+                buď „Na řadě“ s odkazem Otevřít, nebo na co se čeká – „Čeká se na stůl“, „Čeká se na soupeře (jména)“.
+              </Li>
+              <Li i="❚❚">
+                <b>Pauza</b> vypadá jako kolo, jen šedě a šrafovaně. Začne sama, jakmile se dohrají všechna utkání před ní. Do té doby je místo Dalšího kola
+                karta „Další · Pauza“; když běží, je nahoře karta Pauza s odpočtem a s tím, co hraješ potom. Poslední minutu zezlátne: „Jdi ke stolu“.
               </Li>
               <Li i="★">
                 Po tvém posledním kole ukáže karta <b>Tvůj trénink</b> dnešní místo, rozdíl skóre, legy, cvičení a posun v žebříčku.

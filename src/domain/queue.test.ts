@@ -1,4 +1,4 @@
-import { computeDelayLadder, delayStats, pauseId, pauseStates, queueOf, runQueue, shouldAutoStart, stalePlayTimes, TRAINING_ITEM, type QueueEntry } from './queue';
+import { computeDelayLadder, delayStats, pauseId, pauseStates, queueOf, runQueue, shouldAutoStart, stalePlayTimes, TRAINING_ITEM, withPauseStarts, type QueueEntry } from './queue';
 import { buildSchedule } from './schedule';
 import type { PlayTimes, Training } from './types';
 import { H } from '../test/fixtures';
@@ -49,24 +49,50 @@ describe('fronta utkání (aktivní utkání)', () => {
     expect(s.get('c')!.state).toBe('queued'); // p3 čeká na b
   });
 
-  it('pauza: další kolo čeká na organizátora – Zahájit pauzu (spustí se po její délce) nebo Spustit další kolo', () => {
+  it('pauza začne sama, až skončí všechna utkání před ní (27. 11. 2026); po její délce se spustí další kolo', () => {
+    const q = [item('a', ['p1', 'p2'], 1), item('b', ['p3', 'p4'], 2), pause(10), item('c', ['p1', 'p3'], 1)];
+    const playing: PlayTimes = { [TRAINING_ITEM]: { startedAt: at(0) }, a: { startedAt: at(0), endedAt: at(8) }, b: { startedAt: at(0) } };
+    let s = runQueue(q, playing, [1, 2], at(10));
+    expect(s.get('c')).toMatchObject({ state: 'queued', activeAt: null, waitingFor: 'pause' });
+    expect(pauseStates(q, playing, at(10))).toEqual([{ id: pauseId(0), min: 10, state: 'waiting' }]);
+
+    const played: PlayTimes = { ...playing, b: { startedAt: at(0), endedAt: at(12) } };
+    s = runQueue(q, played, [1, 2], at(15));
+    expect(s.get('c')).toMatchObject({ state: 'queued', activeAt: at(22) });
+    expect(pauseStates(q, played, at(15))).toEqual([{ id: pauseId(0), min: 10, state: 'running', endsAt: at(22) }]);
+    expect(runQueue(q, played, [1, 2], at(23)).get('c')).toMatchObject({ state: 'ready', activeAt: at(22) });
+    expect(pauseStates(q, played, at(23))[0].state).toBe('over');
+  });
+
+  it('pauza: ruční zahájení (starší tréninky) i Spustit další kolo hned mají přednost', () => {
     const q = [item('a', ['p1', 'p2'], 1), item('b', ['p3', 'p4'], 2), pause(10), item('c', ['p1', 'p3'], 1)];
     const played: PlayTimes = { [TRAINING_ITEM]: { startedAt: at(0) }, a: { startedAt: at(0), endedAt: at(8) }, b: { startedAt: at(0), endedAt: at(12) } };
-    let s = runQueue(q, played, [1, 2], at(60));
-    expect(s.get('c')).toMatchObject({ state: 'queued', activeAt: null, waitingFor: 'pause' });
-    expect(pauseStates(q, played, at(60))).toEqual([{ id: pauseId(0), min: 10, state: 'waiting' }]);
-
     const paused = { ...played, [pauseId(0)]: { startedAt: at(13) } };
-    s = runQueue(q, paused, [1, 2], at(15));
-    expect(s.get('c')).toMatchObject({ state: 'queued', activeAt: at(23) });
     expect(pauseStates(q, paused, at(15))).toEqual([{ id: pauseId(0), min: 10, state: 'running', endsAt: at(23) }]);
     expect(runQueue(q, paused, [1, 2], at(24)).get('c')).toMatchObject({ state: 'ready', activeAt: at(23) });
-    expect(pauseStates(q, paused, at(24))[0].state).toBe('over');
-
-    const resumed = { ...paused, [pauseId(0)]: { startedAt: at(13), endedAt: at(16) } }; // Spustit další kolo hned
+    const resumed = { ...played, [pauseId(0)]: { endedAt: at(16) } }; // Spustit další kolo hned
     expect(runQueue(q, resumed, [1, 2], at(17)).get('c')).toMatchObject({ state: 'ready', activeAt: at(16) });
-    const skipped = { ...played, [pauseId(0)]: { endedAt: at(14) } }; // bez pauzy
-    expect(runQueue(q, skipped, [1, 2], at(15)).get('c')).toMatchObject({ state: 'ready', activeAt: at(14) });
+    expect(pauseStates(q, resumed, at(17))[0].state).toBe('over');
+    // Bez konce utkání před pauzou ji jde zahájit ručně (pojistka organizátora).
+    const early = { [TRAINING_ITEM]: { startedAt: at(0) }, a: { startedAt: at(0) }, [pauseId(0)]: { startedAt: at(5) } };
+    expect(pauseStates(q, early, at(6))[0]).toMatchObject({ state: 'running', endsAt: at(15) });
+  });
+
+  it('dvě pauzy: druhá počítá jen utkání mezi nimi; pauza hned po pauze navazuje na její konec', () => {
+    const q = [item('a', ['p1', 'p2'], 1), pause(10), item('b', ['p1', 'p2'], 1), pause(5), pause(5), item('c', ['p1', 'p2'], 1)];
+    const t: PlayTimes = { [TRAINING_ITEM]: { startedAt: at(0) }, a: { startedAt: at(0), endedAt: at(6) }, b: { startedAt: at(16), endedAt: at(30) } };
+    expect(pauseStates(q, t, at(31)).map((p) => [p.state, p.endsAt])).toEqual([['over', undefined], ['running', at(35)], ['waiting', undefined]]);
+    expect(pauseStates(q, t, at(36)).map((p) => [p.state, p.endsAt])).toEqual([['over', undefined], ['over', undefined], ['running', at(40)]]);
+    expect(runQueue(q, t, [1], at(41)).get('c')).toMatchObject({ state: 'ready', activeAt: at(40) });
+  });
+
+  it('withPauseStarts: pauza, která začala sama, se počítá jako zahájená (pevná v rozpisu)', () => {
+    const q = [item('a', ['p1', 'p2'], 1), pause(10), item('b', ['p1', 'p2'], 1), pause(5), item('c', ['p1', 'p2'], 1)];
+    const t: PlayTimes = { [TRAINING_ITEM]: { startedAt: at(0) }, a: { startedAt: at(0), endedAt: at(6) } };
+    expect(withPauseStarts(q, t, at(7))).toEqual({ ...t, [pauseId(0)]: { startedAt: at(6) } });
+    expect(withPauseStarts(q, t, at(5))).toEqual(t); // ještě nezačala
+    const manual = { ...t, [pauseId(0)]: { endedAt: at(7) } };
+    expect(withPauseStarts(q, manual, at(8))).toEqual(manual); // zapsaná pauza zůstává, jak je
   });
 
   it('zahájené dřív, než by bylo aktivní: čekání 0', () => {

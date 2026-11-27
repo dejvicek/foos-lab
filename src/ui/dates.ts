@@ -36,3 +36,9 @@ export function formatDayMonth(iso: string): string {
   const [, m, d] = iso.split('-').map(Number);
   return `${d}. ${m}.`;
 }
+
+/** Hodiny z času v ms (epoch) jako „19:42“ – konec pauzy apod. (stejný tvar jako časy rozpisu). */
+export function clockOf(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+}

@@ -16,7 +16,7 @@ import type { TapSolo } from '../components/BlockEntry';
 import { useMobile } from '../useMobile';
 import { currentPause, FlowBar, PauseInline } from '../components/FlowBar';
 import type { ItemTiming } from '../components/Timing';
-import { delayStats, drillItemId, pauseStates, TRAINING_ITEM, type QueueEntry } from '../../domain/queue';
+import { delayStats, drillItemId, pauseStates, queueOf, TRAINING_ITEM, withPauseStarts, type QueueEntry } from '../../domain/queue';
 import { trainingQueue, useTick } from '../queue';
 import { minutesSinceStart, useNow } from '../now';
 import { pauseRows, roundStates } from '../roundState';
@@ -58,9 +58,8 @@ export function TrainingPage({
   const attends = !!training && viewer.playerId !== null && training.attendees.includes(viewer.playerId);
   // Stopky běží jen na obrazovkách, kde jsou vidět (Moje hry, Živě).
   // V rozpisu stačí obnova po 30 s (stav kol, „hraje se X min“); během pauzy po sekundě (odpočet v řádku pauzy).
-  const pauseRunning = Object.entries(training?.playTimes ?? {}).some(
-    ([k, v]) => k.startsWith('pause|') && v.startedAt !== undefined && v.endedAt === undefined && v.startedAt > Date.now() - 60 * 60_000,
-  );
+  // Pauza začíná sama po dohrání utkání před ní (27. 11. 2026) – stav se počítá z fronty, ne ze zápisu.
+  const pauseRunning = !!training && !!schedule && pauseStates(queueOf(schedule), training.playTimes ?? {}, Date.now()).some((p) => p.state === 'running');
   // Běžící Rozcvička: odpočet fáze i v rozpisu po sekundě.
   const warmupLive = Object.entries(training?.playTimes ?? {}).some(
     ([k, v]) => v.startedAt !== undefined && v.endedAt === undefined && v.startedAt > Date.now() - 60 * 60_000 && !!schedule && isWarmupItem(schedule, k),
@@ -141,28 +140,30 @@ export function TrainingPage({
     if (next !== training) persistLock(next);
     store.saveSolo(training.id, playerId, key, value);
   };
+  // Pravidla pauz („zahájená se nehýbe“) i pro pauzu, která začala sama po dohrání kola (27. 11. 2026).
+  const bt = queueInfo ? { ...training, playTimes: withPauseStarts(queueInfo.queue, training.playTimes ?? {}, Math.max(tick, Date.now())) } : training;
   // PRD 4.6: pauzy (kolik, kde, jak dlouhé) upravuje správce konfigurovatelného tréninku.
   const breakControls: BreakControls | undefined =
     manage && training.format === 'custom' && schedule
       ? (() => {
-          const nextSlot = (i: number, dir: -1 | 1) => stepTarget(training, i, dir);
+          const nextSlot = (i: number, dir: -1 | 1) => stepTarget(bt, i, dir);
 
           return {
             list: breaksOf(training),
-            movable: (i) => breakMovable(training, i),
-            canMoveTo: (i, after) => breakMovable(training, i) && freeSlots(training, i).includes(after),
+            movable: (i) => breakMovable(bt, i),
+            canMoveTo: (i, after) => breakMovable(bt, i) && freeSlots(bt, i).includes(after),
             move: (i, after) => apply(moveBreak(training, i, after)),
             step: (i, dir) => {
               const a = nextSlot(i, dir);
               if (a !== null) apply(moveBreak(training, i, a));
             },
-            canStep: (i, dir) => breakMovable(training, i) && nextSlot(i, dir) !== null,
+            canStep: (i, dir) => breakMovable(bt, i) && nextSlot(i, dir) !== null,
             setMin: (i, min) => apply(setBreakMin(training, i, min)),
             remove: (i) => apply(removeBreak(training, i)),
           };
         })()
       : undefined;
-  const canAddBreak = !!breakControls && freeSlots(training).length > 0;
+  const canAddBreak = !!breakControls && freeSlots(bt).length > 0;
 
   const delays = queueInfo ? delayStats(queueInfo.queue, queueInfo.states) : [];
   // Týmy simulace: nastavují se v tréninku, dokud simulace nezačala (pak jsou zamčené).

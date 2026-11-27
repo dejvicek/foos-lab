@@ -23,7 +23,7 @@ function cellIds(row: ScheduleRow): (string | null)[] {
 
 /**
  * Stav všech řádků rozpisu: odehrané (všechna utkání potvrzená), hraje se (něco běží / je na řadě
- * nebo už je část hotová), bude se hrát. Pauzy podle zahájení organizátorem. Null = trénink nezačal.
+ * nebo už je část hotová), bude se hrát. Pauzy podle fronty (začnou samy po dohrání kola). Null = trénink nezačal.
  */
 export function roundStates(s: Schedule, states: Map<string, ItemState>, pauses: PauseState[]): Map<string, RoundStatus> | null {
   const started = [...states.values()].some((x) => x.activeAt !== null || x.startedAt !== undefined);

@@ -72,7 +72,10 @@ export function MyTimeline({
   onPick,
   prev,
   next,
+  livePause,
 }: {
+  /** Index pauzy v `segs`, která právě běží (27. 11. 2026, varianta A „Pauza jako kolo“): vyšší dílek a ▼ jako aktuální kolo. */
+  livePause?: number;
   segs: ProgressSeg[];
   current: number;
   /** Odehraná kola (plná barva); zobrazené kolo jen zvětší dílek, barvy nemění (19. 11. 2026). */
@@ -96,7 +99,7 @@ export function MyTimeline({
       <span className="prog" role="group" aria-label={progressLabel(segs, current, startTime)}>
         {segs.map((x, i) =>
           x.kind === 'break' ? (
-            <span key={i} className="pz" style={{ flexGrow: x.min }} title={`Pauza ${x.min} min · ${clockAt(startTime, x.time)}`} />
+            <span key={i} className={`pz${i === livePause ? ' live cur' : ''}`} style={{ flexGrow: x.min }} title={`Pauza ${x.min} min · ${clockAt(startTime, x.time)}`} aria-current={i === livePause ? 'step' : undefined} />
           ) : (
             <button
               key={i}
