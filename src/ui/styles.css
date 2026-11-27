@@ -218,22 +218,23 @@ label { font-weight: 600; font-size: 13px; }
 .pause-banner {
   position: sticky; top: var(--nav-h); z-index: 9;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 24px;
-  background: var(--side-b); color: var(--side-b-ink); font-weight: 800;
+  background: var(--pause-bar); color: var(--pause-bar-ink); border-bottom: 1px solid var(--gold); font-weight: 800;
 }
 .pause-banner .pb-what { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .pause-banner .pb-ic { font-size: 11px; letter-spacing: 1px; }
-.pause-banner small { font-size: 13px; font-weight: 600; opacity: 0.85; }
+.pause-banner small { font-size: 13px; font-weight: 600; color: var(--pause-bar-muted); }
 .pause-banner .pb-count { font-size: 20px; font-variant-numeric: tabular-nums; flex: none; }
 /* Ikona ❚❚, slovo Pauza a odpočet zlatě (27. 11. 2026, *rozhodnutí uživatele*); na světlé liště „starozlatá“, na zlaté beze změny. */
 .pause-banner .pb-ic, .pause-banner .pb-word, .pause-banner .pb-count { color: var(--gold); }
 .pause-banner.pre .pb-ic, .pause-banner.pre .pb-word { color: var(--felt); }
 .pause-banner.soon .pb-ic, .pause-banner.soon .pb-word, .pause-banner.soon .pb-count { color: inherit; }
 .pause-banner.soon { background: var(--gold); color: var(--gold-ink); }
+.pause-banner.soon small { color: var(--gold-ink); }
 .pause-banner.pre {
   color: var(--ink); border-bottom: 1px solid var(--line-strong); font-weight: 700;
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--k-pause) 10%, transparent) 0 6px, transparent 6px 12px), var(--surface);
 }
-.pause-banner.pre small { color: var(--muted); opacity: 1; }
+.pause-banner.pre small { color: var(--muted); }
 .update-banner { background: var(--felt-soft); color: var(--ink); border-bottom: 1px solid var(--felt); padding: 8px 24px; font-weight: 600; }
 .update-banner .banner-ok { background: var(--action); color: var(--action-ink); border-color: var(--action-edge); min-height: 30px; padding: 0 12px; margin-left: 8px; }
 .load-error { padding: 24px 0; }
@@ -1666,6 +1667,9 @@ button.tpl-tab.add { color: var(--felt); }
 .tpl-sec h3 i { width: 9px; height: 9px; border-radius: 2px; }
 /* Druh disciplíny v časovém pruhu (12. 11. 2026 znovu barevně): cvičení modře, zápasy zeleně, simulace fialově. */
 :root { --k-drill: #2d5fa8; --k-match: #2f7d57; --k-sim: #8a4fb8; --k-pause: #3a3936; }
+/* Lišta běžící pauzy (27. 11. 2026): vlastní teplý grafit v obou režimech – zlatá na něm 5,2 / 5,9 : 1, bílá 11,5 : 1
+   (dřív barva soupeřovy strany, v tmavém režimu #666a74 se zlatou jen 2,75 : 1). */
+:root { --pause-bar: #3a3936; --pause-bar-ink: #ffffff; --pause-bar-muted: #d6d3cb; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; --k-pause: #c9ccd2; } }
 :root[data-theme='dark'] { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; --k-pause: #c9ccd2; }
 .tpl-sec h3 i.k-drill, .tt-strip.k-drill { background: var(--k-drill); }
