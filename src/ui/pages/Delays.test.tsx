@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { memoryRepository } from '../../storage/memoryRepository';
 import { buildSchedule } from '../../domain/schedule';
-import { queueOf } from '../../domain/queue';
+import { queueOf, runQueue, type QueueEntry } from '../../domain/queue';
 import type { Player, Training } from '../../domain/types';
 import { memoryAuth } from '../../storage/auth';
 
@@ -536,6 +536,34 @@ describe('Moje hry otevře rozehranou hru', () => {
 });
 
 describe('pauza v Moje hry: před pauzou (27. 11. 2026)', () => {
+  it('pauza běží a moje další kolo čeká i na hráče z kola po pauze: karta Pauza přesto nahoře (bug 27. 11. 2026)', async () => {
+    vi.setSystemTime(new Date(2026, 10, 2, 18, 12));
+    const seven: Player[] = Array.from({ length: 7 }, (_, i) => ({ id: `id${i + 1}`, name: `H${i + 1}`, order: i, archived: false }));
+    const base: Training = { ...t, attendees: seven.map((p) => p.id), plan: { warmupPasses: 2, penaltyKeeper: 4 }, breaks: [{ after: 2, min: 10 }], durationMin: 120 };
+    const q = queueOf(buildSchedule(base));
+    const cut = q.findIndex((e) => e.kind === 'pause');
+    const before = q.slice(0, cut).flatMap((e) => (e.kind === 'item' ? [e.id] : []));
+    const playTimes = { training: { startedAt: at(18, 0) }, ...Object.fromEntries(before.map((id, i) => [id, { startedAt: at(18, 0), endedAt: at(18, 5 + i) }])) };
+    const tr: Training = { ...base, playTimes };
+    // hráč, jehož další utkání po pauze čeká i na spoluhráče z dřívějšího utkání po pauze (activeAt = null)
+    const states = runQueue(q, playTimes, [1, 2], at(18, 12));
+    const after = q.slice(cut + 1).filter((e): e is Extract<QueueEntry, { kind: 'item' }> => e.kind === 'item');
+    const me = seven.find((p) => {
+      const next = after.find((e) => e.players.includes(p.id));
+      return next && states.get(next.id)?.activeAt === null;
+    })!;
+    expect(me).toBeDefined();
+    const auth = memoryAuth({ players: seven.map((p) => ({ id: p.id, name: p.name })), signedIn: { playerId: me.id, isAdmin: false, mustChangePassword: false } });
+    window.location.hash = '#/my-games';
+    render(<App repo={memoryRepository({ players: seven, trainings: [tr] })} auth={auth} />);
+    const region = await screen.findByRole('region', { name: 'Moje kolo' });
+    const card = within(region).getByRole('article', { name: 'Pauza 10 min' });
+    expect(within(card).getByRole('status')).toHaveTextContent('Pauza běží');
+    expect(region.querySelector('.pz.live.cur')).not.toBeNull();
+    expect(region.querySelector('.seg.live')).toBeNull(); // během pauzy je „aktuální“ pauza, ne kolo po ní
+  });
+
+
   it('moje utkání skončilo, druhý stůl ještě hraje: místo Další kolo karta Pauza, která začne sama', async () => {
     const eight: Player[] = Array.from({ length: 8 }, (_, i) => ({ id: `id${i + 1}`, name: `H${i + 1}`, order: i, archived: false }));
     const base: Training = { ...t, attendees: eight.map((p) => p.id), plan: { normal: 2 }, breaks: [{ after: 1, min: 10 }] };

@@ -6,7 +6,7 @@ import { MyTimeline, RoundTileHead, roundName } from './RoundHeader';
 import { CompactCell, Names } from './TrainingTable';
 import { TableNo } from './TableNo';
 import { flatRows, rowKey } from '../now';
-import type { RoundStatus } from '../roundState';
+import { pauseRows, type RoundStatus } from '../roundState';
 import { keepLast, rowGoal, rowMinutes, rowName } from '../scheduleView';
 import { myAssignments, type Assignment } from '../../domain/my';
 import type { Match, MatchId, PlayerId, Schedule, Score, SoloKey, Training } from '../../domain/types';
@@ -142,8 +142,9 @@ export function MyTable(props: Props) {
   const waitWhy = (x: Assignment, s: ItemState): { text: string; left?: number } => {
     if (s.waitingFor === 'training') return { text: 'Trénink ještě nezačal' };
     // Pauza začne sama po dohrání utkání před ní (27. 11. 2026); běžící pauza drží další kolo do svého konce.
-    if (s.waitingFor === 'pause') return { text: 'Po pauze – začne, až se dohrají všechna utkání před ní' };
-    if (afterRunningPause(s)) return { text: `Po pauze ${props.pause!.min} min`, left: props.pause!.endsAt! - now };
+    const p = props.pause;
+    if (s.waitingFor === 'pause' || (p?.state === 'waiting' && afterPause(x))) return { text: 'Po pauze – začne, až se dohrají všechna utkání před ní' };
+    if (p?.state === 'running' && p.endsAt !== undefined && afterPause(x)) return { text: `Po pauze ${p.min} min`, left: p.endsAt - now };
     if (s.blockedBy?.length) {
       const mine = x.match ? (x.match.sideA.includes(playerId) ? x.match.sideA : x.match.sideB) : [];
       const opp = s.blockedBy.every((p) => !mine.includes(p)) && !!x.match;
@@ -152,10 +153,19 @@ export function MyTable(props: Props) {
     return { text: 'Čeká se na stůl' };
   };
 
-  /** Utkání čeká na konec běžící pauzy (aktivní až po ní). */
-  function afterRunningPause(s: ItemState): boolean {
+  /**
+   * Kolo je v rozpisu až za pauzou, která je na řadě (props.pause). Podle pořadí řádků, ne podle `activeAt`: to je null,
+   * když kolo po pauze čeká i na hráče z jiného kola po pauze – karta Pauza pak chyběla (bug 27. 11. 2026).
+   */
+  function afterPause(x: Assignment): boolean {
     const p = props.pause;
-    return p?.state === 'running' && p.endsAt !== undefined && s.startedAt === undefined && s.activeAt !== null && s.activeAt >= p.endsAt;
+    if (!p) return false;
+    const k = Number(p.id.split('|')[1]);
+    const key = [...pauseRows(schedule)].find(([, j]) => j === k)?.[0];
+    if (key === undefined) return false;
+    const refs = flatRows(schedule);
+    const at = refs.findIndex((r) => rowKey(r) === key);
+    return refs.findIndex((r) => schedule.sections[r.section].rows[r.row] === x.row) > at;
   }
 
   /** Je výsledek dohraný (leg / všechny pokusy / Rozcvička doběhla)? */
@@ -283,7 +293,7 @@ export function MyTable(props: Props) {
   const pz = props.pause ?? null;
   const nx = nextIdx >= 0 ? list[nextIdx] : undefined;
   const nxs = nx ? stOf(nx) : undefined;
-  const nextAfterPause = !!pz && !!nxs && (nxs.waitingFor === 'pause' || afterRunningPause(nxs));
+  const nextAfterPause = !!pz && !!nx && !!nxs && nxs.startedAt === undefined && (nxs.waitingFor === 'pause' || afterPause(nx));
   const atPause = nextAfterPause && (isEnded || a.role === 'wait');
   const pauseLeft = atPause && pz!.state === 'running' && pz!.endsAt !== undefined ? Math.max(0, pz!.endsAt - now) : null;
   const pauseView = pauseLeft !== null && !peek && !fix;
