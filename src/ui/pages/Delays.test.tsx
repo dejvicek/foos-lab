@@ -499,9 +499,11 @@ describe('Moje hry otevře rozehranou hru', () => {
     const mine = await screen.findByRole('region', { name: 'Moje kolo' });
     const card = within(mine).getByRole('article', { name: 'Pauza 10 min' });
     expect(card).toHaveClass('my-card', 'st-play');
-    expect(within(card).getByRole('status')).toHaveTextContent('Pauza běží6:00');
-    expect(within(mine).getByRole('timer')).toHaveTextContent('6:00');
-    expect(within(mine).getByRole('timer')).toHaveTextContent('do 21:18');
+    expect(within(card).getByRole('status')).toHaveTextContent(/^❚❚ Pauza běží$/);
+    expect(card).toHaveTextContent('do 21:18');
+    // odpočet jen jednou – ve velkém poli (27. 11. 2026)
+    expect(within(mine).getByRole('timer')).toHaveTextContent(/^Zbývá6:00$/);
+    expect(within(mine).getAllByText('6:00')).toHaveLength(1);
     expect(mine).not.toHaveTextContent(/organizátor/);
     // osa: ▼ a vyšší dílek má pauza; dohrané kolo 1 jen plnou barvou
     expect(mine.querySelector('.pz.live.cur')).not.toBeNull();
@@ -530,7 +532,8 @@ describe('Moje hry otevře rozehranou hru', () => {
     window.location.hash = '#/my-games';
     render(<App repo={memoryRepository({ players, trainings: [paused] })} auth={auth} />);
     const mine = await screen.findByRole('region', { name: 'Moje kolo' });
-    expect(within(within(mine).getByRole('article', { name: 'Pauza 10 min' })).getByRole('status')).toHaveTextContent('Jdi ke stolu 10:30');
+    expect(within(within(mine).getByRole('article', { name: 'Pauza 10 min' })).getByRole('status')).toHaveTextContent(/^Jdi ke stolu 1$/);
+    expect(within(mine).getByRole('timer')).toHaveTextContent(/^Konec pauzy za0:30$/);
     expect(within(mine).getByRole('timer')).toHaveClass('soon');
   });
 });

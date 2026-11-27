@@ -356,17 +356,16 @@ export function MyTable(props: Props) {
           {tableRows(nx)}
         </>
       )}
+      {/* Každá informace jednou (27. 11. 2026, *rozhodnutí uživatele*): karta říká co a kdy, odpočet je jen ve velkém poli. */}
       {pauseSoon ? (
         <div className="c-state live soon" role="status">
           <span>{nxTable !== undefined ? `Jdi ke stolu ${nxTable}` : 'Pauza končí'}</span>
-          <span className="count">{fmtDur(pauseLeft!)}</span>
         </div>
       ) : (
         <div className="c-state live play" role="status">
           <span>
             <span aria-hidden="true">❚❚ </span>Pauza běží
           </span>
-          <span className="count">{fmtDur(pauseLeft!)}</span>
         </div>
       )}
     </article>
@@ -375,15 +374,13 @@ export function MyTable(props: Props) {
     <div className="my-zone">
       <div className={`pause-zone${pauseSoon ? ' soon' : ''}`} role="timer" aria-label={`Pauza: zbývá ${fmtDur(pauseLeft!)}`}>
         <div className="pz-who">
-          <span>{pauseSoon ? 'Konec pauzy' : 'Zbývá'}</span>
-          <span>do {clockOf(pz!.endsAt!)}</span>
+          <span>{pauseSoon ? 'Konec pauzy za' : 'Zbývá'}</span>
         </div>
         <div className="pz-box">
           <b>{fmtDur(pauseLeft!)}</b>
           <span className="pz-drain" aria-hidden="true">
             <i style={{ width: `${Math.min(100, (pauseLeft! / (pz!.min * 60_000)) * 100)}%` }} />
           </span>
-          <small>{nx ? (pauseSoon ? `${nxName} začíná` : `pak ${nxName}`) : 'pak další kolo'}</small>
         </div>
       </div>
     </div>
