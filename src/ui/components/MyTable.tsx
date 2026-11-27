@@ -94,6 +94,8 @@ export function MyTable(props: Props) {
   const [help, setHelp] = useState(false);
   // Nápověda karty Další kolo (otazník v její hlavičce, 19. 11. 2026).
   const [nextHelp, setNextHelp] = useState(false);
+  // Během běžící pauzy je ▼ nad pauzou, dokud si hráč na ose nevybere kolo (pamatuje se ID pauzy, další pauza zase od pauzy).
+  const [pickedIn, setPickedIn] = useState<string | null>(null);
   const activeId = activeIdx >= 0 ? itemOf(list[activeIdx]) : null;
   // Další hra je na řadě: přepnout na ni – ne však z dohraného kola (tam ji nabídne lišta Další kolo).
   useEffect(() => {
@@ -104,6 +106,7 @@ export function MyTable(props: Props) {
   const i = Math.min(idx, list.length - 1);
   const a = list[i];
   const go = (j: number) => {
+    setPickedIn(props.pause?.id ?? null);
     setFix(false);
     setHelp(false);
     setNextHelp(false);
@@ -433,7 +436,9 @@ export function MyTable(props: Props) {
       <MyTimeline
         segs={segs}
         livePause={livePause}
-        current={i}
+        // ▼ nad běžící pauzou, dokud si hráč nevybere kolo (27. 11. 2026, *rozhodnutí uživatele*).
+        pauseCurrent={livePause !== undefined && pickedIn !== pz?.id}
+        current={livePause !== undefined && pickedIn !== pz?.id ? -1 : i}
         played={played}
         // Vyšší dílek = aktuální kolo: na řadě / rozehrané plnou barvou, jinak moje další kolo, které na něco čeká,
         // světle jako neodehrané (19. 11. 2026, *rozhodnutí uživatele*).

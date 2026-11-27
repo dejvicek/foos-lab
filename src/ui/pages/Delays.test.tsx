@@ -510,11 +510,15 @@ describe('Moje hry otevře rozehranou hru', () => {
     expect(within(next).getByRole('status')).toHaveTextContent(/^Po pauze$/);
     expect(mine).not.toHaveTextContent('6:00');
     expect(document.body).not.toHaveTextContent(/organizátor/);
-    // osa: vyšší dílek má běžící pauza, ▼ zobrazené kolo 1
-    expect(mine.querySelector('.pz.live')).not.toBeNull();
+    // osa: vyšší dílek a ▼ má běžící pauza; po výběru kola na ose ▼ nad kolem
+    expect(mine.querySelector('.pz.live.cur')).not.toBeNull();
     const seg = (n: number) => within(mine).getByRole('button', { name: new RegExp(`^${n}\\. kolo:`) });
-    expect(seg(1)).toHaveClass('done', 'cur');
+    expect(seg(1)).toHaveClass('done');
+    expect(seg(1)).not.toHaveClass('cur');
     expect(seg(2)).not.toHaveClass('live');
+    await userEvent.setup().click(seg(1));
+    expect(seg(1)).toHaveClass('cur');
+    expect(mine.querySelector('.pz.cur')).toBeNull();
     // lišta je i na jiných stránkách
     await userEvent.setup().click(within(screen.getByRole('navigation', { name: 'Hlavní navigace' })).getByRole('button', { name: 'Žebříčky' }));
     expect(screen.getByRole('timer')).toHaveTextContent('6:00');
