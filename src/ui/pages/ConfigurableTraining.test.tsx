@@ -83,7 +83,7 @@ describe('konfigurovatelný trénink v UI', () => {
     expect(screen.getByRole('button', { name: 'Upravit nastavení' })).toBeInTheDocument();
   });
 
-  // TODO (UI ligy, další úkol): zápis simulace ligy po sestavách; dřívější vlny už simShort nemá.
+  // TODO Task 12: zápis simulace ligy vyžaduje potvrzené sestavy kapitánů (UI sestav ještě není).
   it.skip('první výsledek simulace zamkne kola i týmy jedním uložením', async () => {
     const { user, repo } = await newTraining(8);
     await user.click(screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. vlna, stůl 1$/ }));
@@ -95,7 +95,7 @@ describe('konfigurovatelný trénink v UI', () => {
     });
   });
 
-  // TODO (UI ligy, další úkol): zápis simulace ligy po sestavách; dřívější vlny už simShort nemá.
+  // TODO Task 12: zápis simulace ligy vyžaduje potvrzené sestavy kapitánů (UI sestav ještě není).
   it.skip('simulace se zapisuje po legech (18. 11. 2026): BO3 do 6, předvyplnění vítěze, další leg', async () => {
     const { user, repo } = await newTraining(8);
     await user.click(screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. vlna, stůl 1$/ }));
@@ -109,8 +109,7 @@ describe('konfigurovatelný trénink v UI', () => {
     expect(await screen.findByRole('button', { name: '1. vlna, stůl 1, leg 2: góly vlevo 6' })).toBeInTheDocument();
   });
 
-  // TODO (UI ligy, další úkol): zápis simulace ligy po sestavách; dřívější vlny už simShort nemá.
-  it.skip('simulace BO5 do 5 zvolená v průvodci: uloží se do tréninku, legy do 5', async () => {
+  it('simulace BO5 do 5 zvolená v průvodci: uloží se do tréninku jako formát simShort', async () => {
     const { user, repo } = await newTraining(8, 'disc');
     const pick = screen.getByRole('combobox', { name: 'Formát zápasu: Simulace ligy – zkrácená' });
     expect(pick).toHaveValue('3');
@@ -119,9 +118,6 @@ describe('konfigurovatelný trénink v UI', () => {
     await user.click(screen.getByRole('button', { name: 'Zahájit trénink' }));
     await screen.findByRole('table', { name: 'Rozpis tréninku' });
     expect(repo.snapshot().trainings[0].matchFormats?.simShort).toEqual({ bestOf: 5, legTo: 5, finalWinBy2: true, cap: 8 });
-    await user.click(screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. vlna, stůl 1$/ }));
-    expect(screen.getByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 5' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 6' })).toBeNull();
   });
 
   it('klubový trénink aspoň pro 4 hráče (12. 11. 2026): s méně dál nejde; při 4 je simulace', async () => {

@@ -149,7 +149,7 @@ export function buildCustomSchedule(t: ScheduleInput): Schedule {
       const ranked = leagueRanking(t as Training, matches.filter((m) => m.block === 'league'));
       const setup = leagueSetupOf(t as Training, ranked);
       const planned = leagueLengthOf(def.id)!;
-      const phaseMin = item.min / (setup.length === 'short' ? 2 : 6);
+      const phaseMin = item.min / (def.id === 'simFull' ? 6 : 2);
       const note = leagueLength(planned, players.length) === 'short' && planned === 'full' ? ', hraje se zkrácená, úplná potřebuje 8 hráčů' : '';
       teams = { A: setup.home, B: setup.guest };
       for (const r of leagueRows(t as Training, setup, item.start, phaseMin, tables)) {

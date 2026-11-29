@@ -40,6 +40,7 @@ const withLineups = (n: number): Training => {
   });
 };
 
+const PHASE = 20;
 describe('rozpis simulace ligy', () => {
   it('před losem: řádek na fázi, pending, prázdné buňky, týmy z náhledu', () => {
     const t = base(10);
@@ -51,6 +52,7 @@ describe('rozpis simulace ligy', () => {
     ]);
     expect(rows.every((r) => r.discipline === 'simShort' && r.kind === 'matches' && r.cells.every((c) => c === null))).toBe(true);
     expect(new Set(rows.map((r) => r.roundNo)).size).toBe(1);
+    expect(rows[1].time - rows[0].time).toBe(PHASE);
     const { first, second } = leagueTeams(H(10));
     expect(buildSchedule(t).teams).toEqual({ A: first, B: second });
     expect(roundDiscipline(rows[0])).toBe('simShort');
@@ -94,6 +96,7 @@ describe('rozpis simulace ligy', () => {
     const rows = rowsOf(base(7, { plan: { simFull: 1 }, durationMin: 120 }));
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.discipline === 'simFull')).toBe(true);
+    expect(rows[1].time - rows[0].time).toBe(20); // 120 / 6 podle plánované disciplíny
     expect(rows[0].rule).toContain('hraje se zkrácená, úplná potřebuje 8 hráčů');
   });
 
