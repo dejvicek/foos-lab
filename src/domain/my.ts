@@ -1,4 +1,5 @@
-import type { Cell, Match, Player, PlayerId, Schedule, ScheduleRow, Training } from './types';
+import { lineupKey, PENALTY_PHASE } from './league';
+import type { Cell, LeagueSide, Match, Player, PlayerId, Schedule, ScheduleRow, Training } from './types';
 
 export interface Viewer {
   playerId: PlayerId | null;
@@ -64,6 +65,26 @@ export function canWriteMatch(v: Viewer, m: Match, t: Training): boolean {
   if (!attends(v, t)) return false;
   if ([...m.sideA, ...m.sideB].includes(v.playerId!)) return true;
   return t.format === 'custom' && m.referee === v.playerId;
+}
+
+/** Smí psát sestavu strany ligy? Kapitán strany, který trénuje, nebo canManage (zrcadlí can_write_lineup). */
+export function canWriteLineup(v: Viewer, t: Training, side: LeagueSide): boolean {
+  if (!t.league) return false;
+  if (canManage(v, t)) return true;
+  const captain = side === 'home' ? t.league.homeCaptain : t.league.guestCaptain;
+  return v.playerId !== null && v.playerId === captain && attends(v, t);
+}
+
+/** Smí ťukat penalty? canManage, kapitán, nebo hráč z potvrzeného pořadí (zrcadlí can_tap_penalty). */
+export function canTapPenalty(v: Viewer, t: Training): boolean {
+  if (!t.league) return false;
+  if (canManage(v, t)) return true;
+  if (v.playerId === null) return false;
+  if (v.playerId === t.league.homeCaptain || v.playerId === t.league.guestCaptain) return true;
+  return (['home', 'guest'] as const).some((side) => {
+    const l = t.lineups?.[lineupKey(PENALTY_PHASE, side)];
+    return l?.confirmedAt != null && !!l.order?.includes(v.playerId!);
+  });
 }
 
 /**

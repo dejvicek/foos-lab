@@ -40,7 +40,8 @@ const val = (s: Score | undefined): [number, number] | null => {
   return a === null || b === null ? null : [a, b];
 };
 
-function rowOf(m: Match, scores: Record<MatchId, Score>): Pick<SimSheetRow, 'state' | 'points' | 'games' | 'legs'> {
+/** Stav, body, hry a skóre legů jednoho zápasu (sdílí ligový zápis). */
+export function matchResult(m: Match, scores: Record<MatchId, Score>): Pick<SimSheetRow, 'state' | 'points' | 'games' | 'legs'> {
   if (setScores(m)) {
     // Starší simulace: skóre zápasu = sety, bez legů.
     const v = val(scores[m.id]);
@@ -67,7 +68,7 @@ export function simSheet(schedule: Schedule, scores: Record<MatchId, Score>, att
   const games: [number, number] = [0, 0];
   let played = 0;
   const rows = sims.map((m, i): SimSheetRow => {
-    const r = rowOf(m, scores);
+    const r = matchResult(m, scores);
     if (r.points) {
       points[0] += r.points[0];
       points[1] += r.points[1];
