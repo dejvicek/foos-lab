@@ -67,7 +67,11 @@ export type DisciplineId =
   | 'singles'
   | 'goalieWar'
   | 'penalty6'
-  | 'sim';
+  | 'sim'
+  | 'simShort'
+  | 'simFull'
+  | 'twoBall'
+  | 'fourOnFour';
 export interface LockedRound {
   discipline: DisciplineId;
   /** Řádky kola (simulace má 2 vlny). */
@@ -124,10 +128,47 @@ export interface Training {
   /** Hráč, který trénink založil – má u něj práva admina (PRD 4.7); null = starší trénink. */
   createdBy?: PlayerId | null;
   notes?: string;
+  /** Simulace ligy: týmy, kapitáni a délka (league.ts); chybí / null = trénink bez ligy. */
+  league?: LeagueSetup | null;
+  /** Sestavy fází; klíč `${phaseId}|${side}` (lineupKey). */
+  lineups?: Record<string, Lineup>;
+  /** Penalty rozstřel ligy. */
+  penaltyShots?: PenaltyShot[];
 }
 
+export type LeagueLength = 'short' | 'full';
+export type LeagueSide = 'home' | 'guest';
+export interface LeagueSetup {
+  length: LeagueLength;
+  home: PlayerId[];
+  guest: PlayerId[];
+  homeCaptain: PlayerId;
+  guestCaptain: PlayerId;
+  penaltyFirst?: LeagueSide;
+  at: number;
+}
+export interface Lineup {
+  keys?: (PlayerId | null)[];
+  picks?: Record<number, PlayerId[]>;
+  choice?: DisciplineId;
+  order?: PlayerId[];
+  confirmedAt?: number;
+  by?: PlayerId;
+}
+export interface PenaltyShot {
+  id: string;
+  leg: number;
+  seq: number;
+  shooter: PlayerId;
+  keeper: PlayerId;
+  goal: boolean;
+  at: number;
+}
+/** 'choice' = domácí ještě nezvolil disciplínu. */
+export type PhaseStatus = 'choice' | 'guest' | 'home' | 'confirmed';
+
 export type Block = 'league' | 'sim';
-export type MatchKind = 'doubles' | 'singles';
+export type MatchKind = 'doubles' | 'singles' | 'quads';
 
 export interface Match {
   id: MatchId;

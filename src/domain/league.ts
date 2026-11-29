@@ -1,0 +1,88 @@
+import { balancedSplit } from './simulation';
+import type { DisciplineId, LeagueLength, LeagueSetup, LeagueSide, PlayerId } from './types';
+
+/** Definice zápasu ligy: podle klíčů (A–D / 1–4), nebo volba hráčů kapitánem. */
+export type LeagueMatchDef =
+  | { no: number; kind: 'keys'; homeKeys: number[]; guestKeys: number[] }
+  | { no: number; kind: 'pick'; size: 1 | 2 | 4; singles?: true; choice?: [DisciplineId, DisciplineId] };
+
+export interface LeaguePhase {
+  id: string;
+  label: string;
+  matches: LeagueMatchDef[];
+}
+
+/** Id fáze penalty rozstřelu. */
+export const PENALTY_PHASE = 'pen';
+
+const keysMatch = (no: number, h: number[], g: number[]): LeagueMatchDef => ({ no, kind: 'keys', homeKeys: h, guestKeys: g });
+const single = (no: number): LeagueMatchDef => ({ no, kind: 'pick', size: 1, singles: true });
+const goalieOrSingles = (no: number): LeagueMatchDef => ({ no, kind: 'pick', size: 1, choice: ['goalieWar', 'singles'] });
+
+const phase = (id: string, matches: LeagueMatchDef[]): LeaguePhase => ({
+  id,
+  label: matches.length > 1 ? `Zápasy ${matches[0].no}–${matches[matches.length - 1].no}` : `Zápas ${matches[0].no}`,
+  matches,
+});
+
+/** Fáze ligy podle délky a počtu klíčů na tým. */
+export function leaguePhases(length: LeagueLength, keys: 2 | 3 | 4): LeaguePhase[] {
+  if (length === 'full') {
+    return [
+      phase('1-2', [keysMatch(1, [0, 1], [0, 1]), keysMatch(2, [2, 3], [2, 3])]),
+      phase('3-4', [single(3), goalieOrSingles(4)]),
+      phase('5', [{ no: 5, kind: 'pick', size: 2, choice: ['twoBall', 'fourOnFour'] }]),
+      phase('6-7', [keysMatch(6, [0, 3], [0, 2]), keysMatch(7, [1, 2], [1, 3])]),
+      phase('8-9', [keysMatch(8, [0, 2], [1, 2]), keysMatch(9, [1, 3], [0, 3])]),
+      phase('10', [single(10)]),
+    ];
+  }
+  if (keys === 2) {
+    return [
+      phase('1', [keysMatch(1, [0, 1], [0, 1])]),
+      phase('2-3', [keysMatch(2, [0], [0]), keysMatch(3, [1], [1])]),
+      phase('4', [goalieOrSingles(4)]),
+    ];
+  }
+  const second = keys === 4 ? keysMatch(2, [2, 3], [2, 3]) : keysMatch(2, [2], [2]);
+  return [phase('1-2', [keysMatch(1, [0, 1], [0, 1]), second]), phase('3-4', [single(3), goalieOrSingles(4)])];
+}
+
+/** Počet klíčů na tým: min(domácí, hosté, 4), nejméně 2. */
+export function keysPerTeam(s: Pick<LeagueSetup, 'home' | 'guest'>): 2 | 3 | 4 {
+  return Math.max(2, Math.min(s.home.length, s.guest.length, 4)) as 2 | 3 | 4;
+}
+
+/** Úplná liga jen od 8 přítomných, jinak zkrácená. */
+export function leagueLength(planned: LeagueLength, attendees: number): LeagueLength {
+  return planned === 'full' && attendees >= 8 ? 'full' : 'short';
+}
+
+/** Rozdělení podle pořadí na vyrovnané týmy; kapitán = první v týmu. */
+export function leagueTeams(ranked: PlayerId[]): { first: PlayerId[]; second: PlayerId[] } {
+  const { A, B } = balancedSplit(ranked);
+  return { first: A, second: B };
+}
+
+export function newSetup(length: LeagueLength, ranked: PlayerId[], homeIsFirst: boolean, at: number): LeagueSetup {
+  const { first, second } = leagueTeams(ranked);
+  const home = homeIsFirst ? first : second;
+  const guest = homeIsFirst ? second : first;
+  return { length, home, guest, homeCaptain: home[0], guestCaptain: guest[0], at };
+}
+
+/** Srovná týmy s přítomnými: odchozí ven (kapitán zůstává v datech), noví do menšího týmu, při shodě k hostům. */
+export function reconcileSetup(s: LeagueSetup, attendees: PlayerId[]): LeagueSetup {
+  const present = new Set(attendees);
+  const home = s.home.filter((p) => present.has(p));
+  const guest = s.guest.filter((p) => present.has(p));
+  for (const p of attendees) {
+    if (home.includes(p) || guest.includes(p)) continue;
+    (home.length < guest.length ? home : guest).push(p);
+  }
+  return { ...s, home, guest };
+}
+
+export const keyLabel = (side: LeagueSide, i: number): string => (side === 'home' ? 'ABCD'[i] : String(i + 1));
+
+export const lineupKey = (phaseId: string, side: LeagueSide): string => `${phaseId}|${side}`;
