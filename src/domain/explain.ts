@@ -48,7 +48,9 @@ export function roundTips(row: ScheduleRow): TipLine[] | null {
 /** Disciplína kola (zápas, cvičení, simulace); klasický trénink a stanoviště žádnou nemají. */
 export function roundDiscipline(row: ScheduleRow): DisciplineId | null {
   const match = row.cells.find((c) => c?.type === 'match');
-  if (match?.type === 'match') return match.match.block === 'sim' ? 'sim' : (match.match.discipline ?? null);
+  if (match?.type === 'match') return match.match.discipline ?? (match.match.block === 'sim' ? 'sim' : null);
+  // Fáze ligy před losem / před potvrzením sestav nemá zápasy – disciplínu nese řádek.
+  if (row.league) return row.discipline ?? null;
   const group = row.cells.find((c) => c?.type === 'group');
   return group?.type === 'group' ? (group.discipline ?? null) : null;
 }
@@ -60,7 +62,7 @@ export function roundDiscipline(row: ScheduleRow): DisciplineId | null {
 export function explanationsFor(row: ScheduleRow): BlockExplanations {
   const out: BlockExplanations = { main: [], perTable: row.cells.map(() => null) };
   const match = row.cells.find((c) => c?.type === 'match');
-  if (match?.type === 'match' && match.match.discipline && match.match.block !== 'sim') {
+  if (match?.type === 'match' && match.match.discipline && match.match.discipline !== 'sim') {
     const def = discipline(match.match.discipline);
     out.main.push(explanation(def.explain));
     return out;

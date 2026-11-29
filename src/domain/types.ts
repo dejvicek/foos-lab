@@ -271,6 +271,8 @@ export interface ScheduleRow {
   waiting: PlayerId[];
   /** Popisek mimo stůl pro tento řádek (přebíjí sekci), např. Rozcvička „Čeká“. */
   waitingLabel?: string;
+  /** Fáze simulace ligy: id fáze a stav sestav ('pending' = ještě není los). */
+  league?: { phaseId: string; status: PhaseStatus | 'pending' };
 }
 
 export interface ScheduleSection {
