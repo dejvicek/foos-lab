@@ -6,7 +6,7 @@
 import type { ExplanationPart } from './content';
 import { cleanFormats, type MatchFormats } from './matchFormat';
 import { ballDef, catalogBallSec, MAX_BALL_SEC, MIN_BALL_SEC, roundMinutes, usesBalls, validBallSec } from './ballTime';
-import { catalogMins, DEFAULT_DISCIPLINES, drillInPairs, setDisciplines, type DisciplineDef, type DisciplineMins } from './disciplines';
+import { catalogMins, DEFAULT_DISCIPLINES, drillInPairs, leagueLengthOf, setDisciplines, type DisciplineDef, type DisciplineMins } from './disciplines';
 import { setHelpOverrides } from './explain';
 import { cleanTips, defaultTips, setTipOverrides, validateTips, type TipLine } from './tips';
 import { DEFAULT_SKILLS, setSkills, type Skill, type SkillDef } from './skills';
@@ -53,7 +53,9 @@ export interface CatalogData {
 export const MIN_ROUND = 1;
 export const MAX_ROUND = 60;
 
-const validMin = (m: unknown): m is number => typeof m === 'number' && Number.isInteger(m) && m >= MIN_ROUND && m <= MAX_ROUND;
+/** Úplná liga má výchozích 120 min (3× zkrácená), proto pro ni platí vyšší strop; ostatní MAX_ROUND. */
+const maxRound = (id?: DisciplineId): number => (id && leagueLengthOf(id) === 'full' ? 3 * MAX_ROUND : MAX_ROUND);
+const validMin = (m: unknown, id?: DisciplineId): m is number => typeof m === 'number' && Number.isInteger(m) && m >= MIN_ROUND && m <= maxRound(id);
 const def0 = (id: DisciplineId) => DEFAULT_DISCIPLINES.find((d) => d.id === id)!;
 
 /** Kdo nápovědu vlastní: první disciplína se stejnou vysvětlivkou (Jedničky sdílí text s Normálním legem). */
@@ -78,7 +80,7 @@ export function resolveCatalog(data: CatalogData): {
     return {
       ...d,
       ...(name ? { name } : {}),
-      ...(validMin(e.min) ? { min: e.min } : {}),
+      ...(validMin(e.min, d.id) ? { min: e.min } : {}),
       ...(ballDef(d) && validBallSec(e.ballSec) ? { ballSec: e.ballSec } : {}),
       ...(d.skills || e.skills ? { skills: (e.skills ?? d.skills ?? []).filter((s) => known.has(s)) } : {}),
     };
@@ -87,10 +89,32 @@ export function resolveCatalog(data: CatalogData): {
 }
 
 /** Uložené šablony z katalogu; bez nich žádná (nový trénink pak nemá nic vybráno, 10. 11. 2026). */
-/** Stará simulace v uložené šabloně = zkrácená simulace ligy (uložený katalog se nemění, mapuje se při čtení). */
-const modernSelection = (xs: DisciplineId[]): DisciplineId[] => [...new Set(xs.map((id) => (id === 'sim' ? 'simShort' : id)))];
-export const trainingTemplates = (data: CatalogData): TrainingTemplate[] =>
-  (data.templates ?? []).map((t) => (t.selection.includes('sim') ? { ...t, selection: modernSelection(t.selection) } : t));
+/** Přeloží klíč `sim` na `simShort` v záznamu (kola, formáty); existující `simShort` má přednost. */
+function renameSim<T>(r: Partial<Record<DisciplineId, T>> | undefined): Partial<Record<DisciplineId, T>> | undefined {
+  if (!r || !('sim' in r)) return r;
+  const { sim, ...rest } = r;
+  return { ...(sim !== undefined ? { simShort: sim } : {}), ...rest };
+}
+
+/**
+ * Stará simulace v uložené šabloně = zkrácená simulace ligy: výběr, pauzy po disciplíně, kola i formáty
+ * (uložený katalog se nemění, mapuje se při čtení).
+ */
+export function modernTemplate(t: TrainingTemplate): TrainingTemplate {
+  const uses = t.selection.includes('sim') || t.breaks?.some((b) => b.after === 'sim') || (t.rounds && 'sim' in t.rounds) || (t.formats && 'sim' in t.formats);
+  if (!uses) return t;
+  const { rounds, formats, breaks, ...rest } = t;
+  const r = renameSim(rounds);
+  const f = renameSim(formats);
+  return {
+    ...rest,
+    selection: [...new Set(t.selection.map((id) => (id === 'sim' ? 'simShort' : id)))],
+    ...(r ? { rounds: r } : {}),
+    ...(f ? { formats: f } : {}),
+    ...(breaks ? { breaks: breaks.map((b) => (b.after === 'sim' ? { ...b, after: 'simShort' as const } : b)) } : {}),
+  };
+}
+export const trainingTemplates = (data: CatalogData): TrainingTemplate[] => (data.templates ?? []).map(modernTemplate);
 
 /** Prázdná šablona – začátek editoru šablon, když ještě žádná uložená není. */
 export const blankTemplate = (id: string): TrainingTemplate => ({ id, name: 'Výchozí', durationMin: DEFAULT_DURATION, selection: [] });
@@ -179,7 +203,7 @@ export function validateTemplates(templates: TrainingTemplate[], mins: Disciplin
   }
   for (const d of DEFAULT_DISCIPLINES) {
     const m = mins[d.id];
-    if (m !== undefined && d.id !== 'simFull' && !validMin(m)) // úplná liga má 120 min (3× zkrácená), víc než MAX_ROUND; její délka se stejně počítá z doby míčku
+    if (m !== undefined && !validMin(m, d.id))
       return `Délka kola musí být ${MIN_ROUND}–${MAX_ROUND} minut (${resolveCatalog({}).disciplines.find((x) => x.id === d.id)!.name}).`;
   }
   return null;
@@ -212,8 +236,7 @@ export function catalogForm(id: DisciplineId, data: CatalogData = {}): Disciplin
 
 export function validateDisciplineForm(f: DisciplineForm, id?: DisciplineId): string | null {
   if (!f.name.trim()) return 'Název nesmí být prázdný.';
-  // Délka kola disciplíny s dobou míčku se neukládá (počítá se z míčků), úplná liga má výchozích 120 min.
-  if (!(id && usesBalls(id)) && !validMin(f.min)) return `Délka kola musí být ${MIN_ROUND}–${MAX_ROUND} minut.`;
+  if (!validMin(f.min, id)) return `Délka kola musí být ${MIN_ROUND}–${MAX_ROUND} minut.`;
   if (f.ballSec !== null && !validBallSec(f.ballSec)) return `Doba míčku musí být ${MIN_BALL_SEC}–${MAX_BALL_SEC} s (celé sekundy).`;
   return validateTips(f.tips);
 }

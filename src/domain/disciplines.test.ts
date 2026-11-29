@@ -1,5 +1,7 @@
 import { catalogRoundMin } from './ballTime';
-import { applyCatalog } from './catalog';
+import { applyCatalog, catalogForm, modernTemplate, validateDisciplineForm, validateTemplates } from './catalog';
+import { catalogMins } from './disciplines';
+import { SIM_FORMATS } from './matchFormat';
 import { clubOffered, discipline, DISCIPLINES, leagueLengthOf } from './disciplines';
 import { playable, SIM_FULL_MIN_PLAYERS, SIM_MIN_PLAYERS } from './plan';
 import { newTraining, withTemplate } from './training';
@@ -58,5 +60,43 @@ describe('ligová simulace – disciplíny', () => {
   });
   it('žádná ligová disciplína není v DISCIPLINES dvakrát', () => {
     expect(new Set(DISCIPLINES.map((d) => d.id)).size).toBe(DISCIPLINES.length);
+  });
+});
+
+describe('stará simulace v uložené šabloně', () => {
+  const bo5 = SIM_FORMATS[1];
+  const stored: TrainingTemplate = {
+    id: 't', name: 'T', durationMin: 180, selection: ['normal', 'sim'], rounds: { normal: 2, sim: 1 },
+    breaks: [{ after: 'sim', min: 10 }], formats: { sim: bo5 },
+  };
+  it('přeloží výběr, pauzy, kola i formáty na simShort', () => {
+    const m = modernTemplate(stored);
+    expect(m.selection).toEqual(['normal', 'simShort']);
+    expect(m.breaks).toEqual([{ after: 'simShort', min: 10 }]);
+    expect(m.rounds).toEqual({ normal: 2, simShort: 1 });
+    expect(m.formats).toEqual({ simShort: bo5 });
+    expect(stored.selection).toEqual(['normal', 'sim']); // vstup se nemění
+  });
+  it('nový trénink: pauza po simShort a formát BO5', () => {
+    const t = newTraining('n', '2026-11-30', null, null, stored);
+    expect(t.matchFormats?.simShort).toEqual(bo5);
+    expect(t.matchFormats?.sim).toBeUndefined();
+    expect(t.breaks).toEqual({ afterDisciplines: [{ after: 'simShort', min: 10 }] });
+    const w = withTemplate(t, stored);
+    expect(w.matchFormats?.simShort).toEqual(bo5);
+    expect(w.breaks).toEqual({ afterDisciplines: [{ after: 'simShort', min: 10 }] });
+  });
+});
+
+describe('kontrola délky kola', () => {
+  it('běžná disciplína mimo 1–60 se odmítne, úplná liga s 120 projde', () => {
+    expect(validateDisciplineForm({ ...catalogForm('normal'), min: 61 }, 'normal')).toMatch(/Délka kola/);
+    expect(validateDisciplineForm({ ...catalogForm('normal'), min: 61 })).toMatch(/Délka kola/);
+    expect(validateDisciplineForm({ ...catalogForm('simShort'), min: 120 }, 'simShort')).toMatch(/Délka kola/);
+    expect(validateDisciplineForm(catalogForm('simFull'), 'simFull')).toBeNull();
+    const tpls = [{ id: 's', name: 'K', durationMin: 60, selection: ['normal'] as TrainingTemplate['selection'] }];
+    expect(validateTemplates(tpls, catalogMins())).toBeNull();
+    expect(validateTemplates(tpls, { ...catalogMins(), normal: 61 })).toMatch(/Délka kola/);
+    expect(validateTemplates(tpls, { ...catalogMins(), simFull: 181 })).toMatch(/Délka kola/);
   });
 });

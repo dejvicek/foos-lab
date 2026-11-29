@@ -53,6 +53,7 @@ export function disciplineFacts(id: DisciplineId): string[] {
   if (d.singlesOnly) out.push('jen singly');
   if (d.leagueOnly) out.push('hraje se jen v simulaci ligy');
   else if (d.kind === 'sim') out.push(`od ${d.id === 'simFull' ? SIM_FULL_MIN_PLAYERS : SIM_MIN_PLAYERS} hráčů`);
-  out.push(`hraje se: ${placesText(placesOf(d))}`);
+  const places = placesText(placesOf(d));
+  if (places) out.push(`hraje se: ${places}`);
   return out;
 }

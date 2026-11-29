@@ -38,7 +38,7 @@ describe('stránka Disciplíny – obsah', () => {
     expect(disciplineFacts('singles')).toEqual(['jen singly', 'hraje se: klubový trénink, duo']);
     expect(disciplineFacts('simShort')).toEqual(['od 4 hráčů', 'hraje se: klubový trénink']);
     expect(disciplineFacts('simFull')).toEqual(['od 8 hráčů', 'hraje se: klubový trénink']);
-    expect(disciplineFacts('twoBall')).toEqual(['hraje se jen v simulaci ligy', 'hraje se: ']);
+    expect(disciplineFacts('twoBall')).toEqual(['hraje se jen v simulaci ligy']);
   });
 
   it('obecná pravidla zápasů', () => {
