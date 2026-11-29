@@ -82,7 +82,6 @@ export function validateLineup(setup: LeagueSetup, lineups: Lineups, phaseId: st
     if (def.kind === 'pick' && def.choice && !choice) return { code: 'missing' };
     const need = def.kind === 'keys' ? def.homeKeys.length : pickSize(def, choice);
     const ps = playersOf(def, side, draft);
-    if (def.kind === 'pick' && ps.length !== need) return { code: 'missing' };
     if (ps.length !== need || ps.some((p) => !p)) return { code: 'missing' };
     for (const p of ps as PlayerId[]) {
       if (!team.includes(p)) return { code: 'notInTeam', player: p };
@@ -149,7 +148,7 @@ export function leagueMatches(t: Training, setup: LeagueSetup): Match[] {
     phase.matches.forEach((def, idx) => {
       const a = playersOf(def, 'home', h) as PlayerId[];
       const b = playersOf(def, 'guest', g) as PlayerId[];
-      const choice = def.kind === 'pick' ? h?.choice : undefined;
+      const choice = def.kind === 'pick' && def.choice ? h?.choice : undefined;
       const kind: MatchKind = a.length === 1 ? 'singles' : a.length === 4 ? 'quads' : 'doubles';
       const own = choice === 'twoBall' || choice === 'fourOnFour';
       const m: Match = {

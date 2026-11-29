@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keysPerTeam, leaguePhases, lineupKey, newSetup } from './league';
+import { keysPerTeam, leaguePhases, lineupKey } from './league';
 import { canConfirm, currentPhase, keyHolders, leagueMatches, penaltyStatus, phaseStatus, pickSize, validateLineup } from './lineup';
 import type { LeagueSetup, Lineup, Training } from './types';
 
@@ -49,7 +49,6 @@ describe('validateLineup', () => {
     expect(validateLineup(setup, first, '6-7', 'home', { keys: ['h1', 'h2', 'h3', 'h1'] })).toEqual({ code: 'twoKeys', player: 'h1' });
     const swapped = { ...first, [k('6-7', 'home')]: conf({ keys: ['h1', 'h2', 'h3', 'h9'] }) };
     expect(validateLineup(setup, swapped, '8-9', 'home', { keys: ['h1', 'h2', 'h3', 'h4'] })).toBeNull();
-    expect(validateLineup(setup, swapped, '8-9', 'home', { keys: ['h1', 'h2', 'h3', 'h4'] })).toBeNull();
     expect(validateLineup(setup, {}, '1-2', 'home', { keys: ['h1', 'h2', null, 'h4'] })).toEqual({ code: 'missing' });
   });
   it('singly jen v zápasech 3 a 10', () => {
@@ -59,6 +58,18 @@ describe('validateLineup', () => {
     expect(validateLineup(setup, {}, '3-4', 'home', { choice: 'goalieWar', picks: { 3: ['h2'], 4: ['h9'] } })).toBeNull();
     const l = { [k('3-4', 'home')]: conf({ choice: 'goalieWar', picks: { 3: ['h2'], 4: ['h9'] } }) };
     expect(validateLineup(setup, l, '10', 'home', { picks: { 10: ['h9'] } })).toBeNull();
+  });
+  it('host dědí volbu domácích; bez volby chybí', () => {
+    const l = { [k('3-4', 'home')]: L({ choice: 'goalieWar' }) };
+    expect(validateLineup(setup, l, '3-4', 'guest', { picks: { 3: ['g1'], 4: ['g2'] } })).toBeNull();
+    expect(validateLineup(setup, {}, '3-4', 'guest', { picks: { 3: ['g1'], 4: ['g2'] } })).toEqual({ code: 'missing' });
+    expect(validateLineup(setup, {}, '3-4', 'home', { picks: { 3: ['h1'], 4: ['h2'] } })).toEqual({ code: 'missing' });
+  });
+  it('zkrácená liga se 2 klíči', () => {
+    const s2: LeagueSetup = { ...setup, length: 'short', home: ['h1', 'h2'], guest: ['g1', 'g2'] };
+    expect(validateLineup(s2, {}, '1', 'home', { keys: ['h1', 'h2'] })).toBeNull();
+    expect(validateLineup(s2, {}, '2-3', 'home', { keys: ['h1', 'h2'] })).toBeNull();
+    expect(validateLineup(s2, {}, '2-3', 'home', { keys: ['h1', 'h1'] })).toMatchObject({ code: 'twoKeys' });
   });
   it('fáze a tým', () => {
     expect(validateLineup(setup, {}, '3-4', 'home', { choice: 'singles', picks: { 3: ['h2'], 4: ['h2'] } })).toMatchObject({ code: 'samePhase', player: 'h2' });
@@ -100,6 +111,15 @@ describe('leagueMatches', () => {
     expect(m[1]).toMatchObject({ id: 'sim|2|2|h3+h4vg3+g4', table: 2 });
     expect(leagueMatches(tr({ [k('1-2', 'home')]: conf({ keys: ['h1', 'h2', 'h3', 'h4'] }) }), setup)).toHaveLength(0);
   });
+  it.each(['goalieWar', 'singles'] as const)('fáze 3-4 s volbou %s: zápas 3 zůstane simFull, 4 má volbu', (c) => {
+    const l = {
+      [k('3-4', 'home')]: conf({ choice: c, picks: { 3: ['h9'], 4: ['h2'] } }),
+      [k('3-4', 'guest')]: conf({ picks: { 3: ['g9'], 4: ['g2'] } }),
+    };
+    const m = leagueMatches(tr(l), setup);
+    expect(m.map((x) => x.discipline)).toEqual(['simFull', c]);
+    expect(m.every((x) => x.kind === 'singles')).toBe(true);
+  });
   it('4 na 4 má vlastní formát', () => {
     const l = {
       [k('5', 'home')]: conf({ choice: 'fourOnFour', picks: { 5: ['h1', 'h2', 'h3', 'h4'] } }),
@@ -109,6 +129,5 @@ describe('leagueMatches', () => {
     expect(m).toHaveLength(1);
     expect(m[0]).toMatchObject({ kind: 'quads', discipline: 'fourOnFour', bestOf: 3, legTo: 6, finalWinBy2: true, cap: 10 });
     expect(m[0].sideA).toHaveLength(4);
-    expect(newSetup).toBeDefined();
   });
 });
