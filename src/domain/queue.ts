@@ -8,7 +8,9 @@ import type { DisciplineId, Match, PlayerId, PlayTime, PlayTimes, Schedule, Sche
  */
 export type QueueEntry =
   | { kind: 'item'; id: string; players: PlayerId[]; table: number; label: string; group: boolean; match?: Match; discipline?: DisciplineId }
-  | { kind: 'pause'; min: number; label: string };
+  | { kind: 'pause'; min: number; label: string }
+  /** Brána před fází simulace ligy: otevřená = obě sestavy potvrzené (`open`); jinak fáze čeká na zápis sestav. */
+  | { kind: 'gate'; phaseId: string; open: boolean };
 
 export type ItemStateKind = 'queued' | 'ready' | 'playing' | 'done';
 
@@ -26,7 +28,7 @@ export interface ItemState {
   /** U neaktivního utkání: hráči, kteří ještě hrají / čekají na dřívější utkání. */
   blockedBy?: PlayerId[];
   /** Čeká na zahájení tréninku (organizátor), nebo na pauzu (začne sama po dohrání utkání před ní). */
-  waitingFor?: 'training' | 'pause';
+  waitingFor?: 'training' | 'pause' | 'lineup';
 }
 
 /**
@@ -42,6 +44,7 @@ export function queueOf(s: Schedule): QueueEntry[] {
   const rows = s.sections.flatMap((sec) => sec.rows);
   const out: QueueEntry[] = [];
   rows.forEach((row, i) => {
+    if (row.league) out.push({ kind: 'gate', phaseId: row.league.phaseId, open: row.league.status === 'confirmed' });
     if (row.kind === 'break') {
       if (row.label === 'Pauza') out.push({ kind: 'pause', min: Math.max(0, (rows[i + 1]?.time ?? row.time) - row.time), label: row.label });
       return;
@@ -79,11 +82,36 @@ export function runQueue(queue: QueueEntry[], times: PlayTimes, tables: number[]
   const playerFree = new Map<PlayerId, number | null>();
   // Odkdy smí utkání začít: zahájení tréninku, po pauze její konec / ruční spuštění kola.
   let barrier: number | null = origin;
-  let waitingFor: 'training' | 'pause' | undefined = origin === null ? 'training' : undefined;
+  let waitingFor: 'training' | 'pause' | 'lineup' | undefined = origin === null ? 'training' : undefined;
   let k = 0;
   const ends = pauseEnds(queue, times);
+  // Položky od poslední brány (= předchozí fáze ligy): konec posledního a zda všechny skončily.
+  let seenGate = false;
+  let sinceEnd = 0;
+  let sinceDone = true;
 
   for (const e of queue) {
+    if (e.kind === 'gate') {
+      if (barrier !== null) {
+        if (!e.open) {
+          // Sestavy nejsou potvrzené: vše za bránou čeká na zápis (jako nezačatá pauza).
+          barrier = null;
+          waitingFor = 'lineup';
+        } else if (seenGate) {
+          // Fáze začne nejdřív po konci všech utkání předchozí fáze; dokud některé nekončí, čeká bez důvodu
+          // (waitingFor zůstává nenastavené – Moje hry ukáže jen „čeká na hráče“).
+          if (sinceDone) barrier = Math.max(barrier, sinceEnd);
+          else {
+            barrier = null;
+            waitingFor = undefined;
+          }
+        }
+      }
+      seenGate = true;
+      sinceEnd = 0;
+      sinceDone = true;
+      continue;
+    }
     if (e.kind === 'pause') {
       const end = ends[k++];
       if (barrier !== null) {
@@ -124,6 +152,8 @@ export function runQueue(queue: QueueEntry[], times: PlayTimes, tables: number[]
     else state = 'queued';
 
     const end = tm.startedAt !== undefined && tm.endedAt !== undefined ? tm.endedAt : null;
+    if (end === null) sinceDone = false;
+    else sinceEnd = Math.max(sinceEnd, end);
     // Vypsané / hrané utkání drží stůl i hráče do konce; neaktivní drží hráče (pořadí se nepřeskakuje).
     if (table !== null && (activeAt !== null || tm.startedAt !== undefined)) tableFree.set(table, end);
     for (const p of e.players) playerFree.set(p, end);
@@ -211,6 +241,7 @@ function pauseTimes(queue: QueueEntry[], times: PlayTimes): { start: number | nu
   let open = false;
   let any = false;
   for (const e of queue) {
+    if (e.kind === 'gate') continue;
     if (e.kind === 'item') {
       any = true;
       const end = times[e.id]?.endedAt;

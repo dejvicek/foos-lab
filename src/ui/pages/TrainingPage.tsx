@@ -188,7 +188,7 @@ export function TrainingPage({
   const simNext =
     firstSim >= 0 &&
     !simStarted &&
-    queueInfo!.queue.slice(0, firstSim).every((e) => e.kind === 'pause' || queueInfo!.states.get(e.id)?.startedAt !== undefined);
+    queueInfo!.queue.slice(0, firstSim).every((e) => e.kind !== 'item' || queueInfo!.states.get(e.id)?.startedAt !== undefined);
   const simSetup = simSetupNode(simNext);
   /** PRD 4.8: Zahájit / Ukončit u každého utkání; skóre jde zadat až po zahájení. */
   const itemTiming: ItemTiming | undefined = queueInfo

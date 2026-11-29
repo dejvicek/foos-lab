@@ -180,3 +180,34 @@ describe('shouldAutoStart – zahájení prvním ťuknutím (20. 11. 2026)', () 
     expect(shouldAutoStart({ endedAt: 2 })).toBe(false);
   });
 });
+
+describe('brány fází simulace ligy', () => {
+  const gate = (phaseId: string, open: boolean): QueueEntry => ({ kind: 'gate', phaseId, open });
+  const start: PlayTimes = { [TRAINING_ITEM]: { startedAt: at(0) } };
+
+  it('potvrzená fáze 1-2 hraje, nepotvrzená 3-4 a vše za ní čeká na zápis (lineup)', () => {
+    const q = [gate('1-2', true), item('a', ['p1', 'p2'], 1), item('b', ['p3', 'p4'], 2), gate('3-4', false), item('c', ['p1', 'p3'], 1), item('d', ['p2', 'p4'], 2)];
+    const s = runQueue(q, start, [1, 2], at(1));
+    expect(s.get('a')!.state).toBe('ready');
+    expect(s.get('b')!.state).toBe('ready');
+    expect(s.get('c')).toMatchObject({ state: 'queued', activeAt: null, waitingFor: 'lineup' });
+    expect(s.get('d')).toMatchObject({ state: 'queued', activeAt: null, waitingFor: 'lineup' });
+  });
+
+  it('obě fáze potvrzené: další fáze čeká na konec celé předchozí, pak je ready', () => {
+    const q = [gate('1-2', true), item('a', ['p1', 'p2'], 1), item('b', ['p3', 'p4'], 2), gate('3-4', true), item('c', ['p5', 'p6'], 1)];
+    let s = runQueue(q, { ...start, a: { startedAt: at(0), endedAt: at(8) }, b: { startedAt: at(0) } }, [1, 2], at(9));
+    expect(s.get('c')).toMatchObject({ state: 'queued', activeAt: null });
+    expect(s.get('c')!.waitingFor).toBeUndefined();
+    s = runQueue(q, { ...start, a: { startedAt: at(0), endedAt: at(8) }, b: { startedAt: at(0), endedAt: at(11) } }, [1, 2], at(12));
+    expect(s.get('c')).toMatchObject({ state: 'ready', activeAt: at(11) });
+  });
+
+  it('brány neovlivní pauzy', () => {
+    const q = [gate('1-2', true), item('a', ['p1', 'p2'], 1), pause(10), gate('3-4', true), item('c', ['p3', 'p4'], 1)];
+    const times: PlayTimes = { ...start, a: { startedAt: at(0), endedAt: at(8) } };
+    expect(runQueue(q, times, [1, 2], at(10)).get('c')).toMatchObject({ state: 'queued', activeAt: at(18) });
+    expect(pauseStates(q, times, at(10))).toEqual([{ id: pauseId(0), min: 10, state: 'running', endsAt: at(18) }]);
+    expect(runQueue(q, times, [1, 2], at(19)).get('c')).toMatchObject({ state: 'ready', activeAt: at(18) });
+  });
+});
