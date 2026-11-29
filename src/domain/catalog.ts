@@ -87,7 +87,10 @@ export function resolveCatalog(data: CatalogData): {
 }
 
 /** Uložené šablony z katalogu; bez nich žádná (nový trénink pak nemá nic vybráno, 10. 11. 2026). */
-export const trainingTemplates = (data: CatalogData): TrainingTemplate[] => data.templates ?? [];
+/** Stará simulace v uložené šabloně = zkrácená simulace ligy (uložený katalog se nemění, mapuje se při čtení). */
+const modernSelection = (xs: DisciplineId[]): DisciplineId[] => [...new Set(xs.map((id) => (id === 'sim' ? 'simShort' : id)))];
+export const trainingTemplates = (data: CatalogData): TrainingTemplate[] =>
+  (data.templates ?? []).map((t) => (t.selection.includes('sim') ? { ...t, selection: modernSelection(t.selection) } : t));
 
 /** Prázdná šablona – začátek editoru šablon, když ještě žádná uložená není. */
 export const blankTemplate = (id: string): TrainingTemplate => ({ id, name: 'Výchozí', durationMin: DEFAULT_DURATION, selection: [] });
@@ -128,7 +131,7 @@ export function templateRounds(id: DisciplineId, players: number, tables: number
 
 /** Šablona, které trénink odpovídá (stejná délka a výběr), jinak null. */
 export function matchingTemplate(templates: TrainingTemplate[], durationMin: number, selection: DisciplineId[]): TrainingTemplate | null {
-  const key = (xs: DisciplineId[]) => [...xs].sort().join();
+  const key = (xs: DisciplineId[]) => xs.map((id) => (id === 'sim' ? 'simShort' : id)).sort().join(); // stará simulace = zkrácená
   return templates.find((t) => t.durationMin === durationMin && key(t.selection) === key(selection)) ?? null;
 }
 
@@ -176,7 +179,8 @@ export function validateTemplates(templates: TrainingTemplate[], mins: Disciplin
   }
   for (const d of DEFAULT_DISCIPLINES) {
     const m = mins[d.id];
-    if (m !== undefined && !validMin(m)) return `Délka kola musí být ${MIN_ROUND}–${MAX_ROUND} minut (${resolveCatalog({}).disciplines.find((x) => x.id === d.id)!.name}).`;
+    if (m !== undefined && d.id !== 'simFull' && !validMin(m)) // úplná liga má 120 min (3× zkrácená), víc než MAX_ROUND; její délka se stejně počítá z doby míčku
+      return `Délka kola musí být ${MIN_ROUND}–${MAX_ROUND} minut (${resolveCatalog({}).disciplines.find((x) => x.id === d.id)!.name}).`;
   }
   return null;
 }
@@ -206,9 +210,10 @@ export function catalogForm(id: DisciplineId, data: CatalogData = {}): Disciplin
   };
 }
 
-export function validateDisciplineForm(f: DisciplineForm): string | null {
+export function validateDisciplineForm(f: DisciplineForm, id?: DisciplineId): string | null {
   if (!f.name.trim()) return 'Název nesmí být prázdný.';
-  if (!validMin(f.min)) return `Délka kola musí být ${MIN_ROUND}–${MAX_ROUND} minut.`;
+  // Délka kola disciplíny s dobou míčku se neukládá (počítá se z míčků), úplná liga má výchozích 120 min.
+  if (!(id && usesBalls(id)) && !validMin(f.min)) return `Délka kola musí být ${MIN_ROUND}–${MAX_ROUND} minut.`;
   if (f.ballSec !== null && !validBallSec(f.ballSec)) return `Doba míčku musí být ${MIN_BALL_SEC}–${MAX_BALL_SEC} s (celé sekundy).`;
   return validateTips(f.tips);
 }

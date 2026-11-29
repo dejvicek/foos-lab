@@ -62,13 +62,15 @@ export function newTraining(
 
 /** Použije šablonu na trénink v průvodci: délka a výběr disciplín (kola rozloží replan). */
 export function withTemplate(t: Training, template: TrainingTemplate): Training {
+  // Stará simulace v šabloně (uložený katalog zůstává) = zkrácená simulace ligy.
+  const selection = [...new Set(template.selection.map((id) => (id === 'sim' ? 'simShort' : id)))];
   return {
     ...t,
     durationMin: template.durationMin,
     breaks: templateBreaks(template),
-    disciplineOrder: [...template.selection],
+    disciplineOrder: selection,
     matchFormats: cleanFormats(template.formats) ?? null,
-    plan: manualPlan(template.selection, t.attendees.length, t.tables, template.rounds, lockedCounts(t), new Set(t.lockedRounds.map((l) => l.discipline))),
+    plan: manualPlan(selection, t.attendees.length, t.tables, template.rounds, lockedCounts(t), new Set(t.lockedRounds.map((l) => l.discipline))),
   };
 }
 

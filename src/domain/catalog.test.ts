@@ -159,7 +159,7 @@ describe('šablony tréninku (9. 11. 2026)', () => {
     expect(templateTimeline(t(['normal']), 8, 4, { normal: 10 }).total).toBe(9);
     // simulace pod 4 hráči se nehraje
     expect(templateTimeline(t(['sim', 'normal']), 3, 2).total).toBe(9);
-    expect(templatePlan(t(['wall', 'normal', 'sim'], { normal: 2 }), 8, 4)).toEqual({ normal: 2, wall: 2, sim: 1 });
+    expect(templatePlan(t(['wall', 'normal', 'simShort'], { normal: 2 }), 8, 4)).toEqual({ normal: 2, wall: 2, simShort: 1 });
   });
 
   it('manualPlan: bez doplňování; zápasy si nechají počet kol, cvičení podle přítomných', () => {
@@ -282,7 +282,7 @@ describe('nastavení tréninku jako šablona (10. 11. 2026)', () => {
   it('z uložené šablony vznikne stejný plán (cvičení podle hráčů)', () => {
     const tpl = templateFromTraining(t, 'x', 'Úterý');
     const again = withTemplate({ ...t, plan: {}, breaks: [] }, tpl);
-    expect(again.plan).toMatchObject({ normal: 5, wall: 2, sim: 1 });
+    expect(again.plan).toMatchObject({ normal: 5, wall: 2, simShort: 1 }); // stará simulace v šabloně = zkrácená
     // cvičení: ručně navýšená 4 kola se neukládají, šablona dá kola podle hráčů (8 hráčů, 4 stoly = 1)
     expect(planSequence(again.plan, again.disciplineOrder).slice(0, 4)).toEqual(['warmupPasses', 'wall', 'wall', 'normal']);
     expect(breaksOf(again)[0]).toEqual({ after: 1, min: 15 });

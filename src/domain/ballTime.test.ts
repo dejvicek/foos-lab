@@ -52,7 +52,9 @@ describe('délka kola z doby míčku', () => {
     expect(DEFAULT_DRILL_BALL_SEC).toBe(20);
     const snap = catalogBallSec();
     expect(snap.normal).toBe(40);
-    expect(snap.sim).toBe(40);
+    expect(snap.simShort).toBe(40);
+    expect(snap.simFull).toBe(40);
+    expect(snap.sim).toBeUndefined(); // vyřazená
     expect(snap.warmupPasses).toBe(20);
     expect(snap.penaltySolo).toBe(20);
     expect(snap.chain).toBe(30); // Řetězec 30 s (18. 11. 2026)

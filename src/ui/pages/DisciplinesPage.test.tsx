@@ -59,7 +59,7 @@ describe('stránka Disciplíny', () => {
     window.location.hash = '#/disciplines';
     await screen.findByRole('heading', { level: 1, name: 'Disciplíny' });
 
-    expect(rows()).toHaveLength(26);
+    expect(rows()).toHaveLength(29);
     // kde se hraje: Čistá desítka jen vlastní trénink, simulace jen klubový
     expect(within(row('Čistá desítka – střela z trojky')).getByRole('group', { name: 'Hraje se: solo, duo' })).toBeInTheDocument();
     expect(within(row('Penalta z místa bez brankáře')).getByRole('group', { name: 'Hraje se: solo' })).toBeInTheDocument();
@@ -97,12 +97,12 @@ describe('stránka Disciplíny', () => {
     expect(rows().map((a) => a.getAttribute('aria-label'))).toEqual([
       'Střela z dvojky proti brankáři', 'Clearing', 'Zachycení volného míče', 'Penalta z místa proti brankáři', 'Daň za ztrátu', 'Jedničky', 'Goalie war', 'Penalty',
     ]); // cvičení po sekcích Obrana / Pětka / Trojka
-    expect(screen.getByText(/· 8 z 26/)).toBeInTheDocument();
+    expect(screen.getByText(/· 8 z 29/)).toBeInTheDocument();
     await user.click(within(row('Jedničky')).getByRole('button', { name: 'Zápasová praxe' }));
     expect(row('Normální leg')).toBeInTheDocument();
-    expect(row('Simulace ligového kola')).toBeInTheDocument();
+    expect(row('Simulace ligy – zkrácená')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Zrušit filtr' }));
-    expect(rows()).toHaveLength(26);
+    expect(rows()).toHaveLength(29);
   });
 
   it('admin upraví disciplínu: název, doba míčku, štítky, tahák; Obnovit výchozí', async () => {
@@ -117,7 +117,7 @@ describe('stránka Disciplíny', () => {
     expect(screen.getByText(/Délka podle formátu simulace v tréninku/)).toHaveTextContent(
       'BO3 do 6, rozhodující o 2, strop 10 = 2 vlny po 28 min (56 min); BO5 do 5, rozhodující o 2, strop 8 = 2 vlny po 34 min (68 min)',
     );
-    expect(row('Simulace ligového kola')).toHaveTextContent('BO3 56 minBO5 68 min');
+    expect(row('Simulace ligy – zkrácená')).toHaveTextContent('BO3 56 minBO5 68 min');
     // u zápasu doba míčku (výchozí) a reálná z průběhu her
     expect(within(row('Zeď')).getByLabelText('Doba míčku')).toHaveTextContent('Doba míčku 40 s (výchozí) · reálně zatím nic změřeno');
     await user.click(within(row('Zeď')).getByRole('button', { name: 'Upravit' }));
@@ -239,7 +239,7 @@ describe('stránka Disciplíny', () => {
     const user = userEvent.setup();
     await screen.findByRole('heading', { level: 1, name: 'Disciplíny' });
     const offered = offeredDisciplines();
-    expect(offered.length).toBe(26);
+    expect(offered.length).toBe(29);
     for (const d of offered) {
       await user.click(screen.getByRole('button', { name: d.name, expanded: false }));
       await user.click(within(row(d.name)).getByRole('button', { name: 'Upravit' }));
@@ -262,7 +262,10 @@ describe('stránka Disciplíny', () => {
       expect(c.streakShot3).toEqual({ min: 11 });
       expect(c.chain).toEqual({ ballSec: 11 });
       expect(c.normal).toEqual({ ballSec: 11 });
-      expect(c.sim).toEqual({ ballSec: 11 });
+      expect(c.simShort).toEqual({ ballSec: 11 });
+      expect(c.simFull).toEqual({ ballSec: 11 });
+      expect(c.twoBall).toEqual({ ballSec: 11 });
+      expect(c.sim).toBeUndefined(); // vyřazená se v katalogu neupravuje
     });
     // délky v řádcích se přepočítaly z nové doby míčku: Řetězec 11 s × 40 = 8 min, Normální leg 11 s × 11 = 3 min
     expect(row('Řetězec')).toHaveTextContent('8 min11 s / míček');
@@ -342,7 +345,7 @@ describe('stránka Disciplíny', () => {
     await user.type(within(form).getByRole('textbox', { name: 'Název' }), 'Krátký');
     await user.selectOptions(within(form).getByRole('combobox', { name: 'Délka' }), '60');
     expect(status()).toMatch(/Naplánováno \d:\d\d z 1:00.*přes o/);
-    for (const name of ['Penalta z místa proti brankáři', 'Zeď', 'Start 0:3', 'Start 5:5, o 2 góly, strop 10', 'Jedničky', 'Simulace ligového kola'])
+    for (const name of ['Penalta z místa proti brankáři', 'Zeď', 'Start 0:3', 'Start 5:5, o 2 góly, strop 10', 'Jedničky', 'Simulace ligy – zkrácená'])
       await user.click(within(form).getByRole('checkbox', { name }));
     // 8 hráčů / 4 stoly, z doby míčku: Přihrávky 15 + Udržení 15 (20 s × 40) + Normální 9 + Daň 9 (40 s × 11) + 4:4 3 = 51; nic se nedoplňuje
     expect(status()).toBe('Naplánováno 0:51 z 1:00zbývá 9 min');

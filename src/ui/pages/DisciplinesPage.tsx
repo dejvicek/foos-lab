@@ -380,7 +380,7 @@ function BallLine({ id, real }: { id: DisciplineId; real: RealBalls }) {
 /** Admin: úprava disciplíny (název, délka kola nebo doba míčku, štítky, nápověda). */
 function DisciplineEditor({ id, catalog, real, onSave, onCancel }: { id: DisciplineId; catalog: CatalogData; real: RealBalls; onSave(c: CatalogData): void; onCancel(): void }) {
   const [form, setForm] = useState<DisciplineForm>(() => catalogForm(id, catalog));
-  const error = validateDisciplineForm(form);
+  const error = validateDisciplineForm(form, id);
   const edited = !!catalog.disciplines?.[id];
   const set = (patch: Partial<DisciplineForm>) => setForm((f) => ({ ...f, ...patch }));
   return (

@@ -72,7 +72,9 @@ export function roundSequence(t: ScheduleInput): DisciplineId[] {
   const remaining: Plan = {};
   for (const [id, n] of Object.entries(plan) as [DisciplineId, number][])
     remaining[id] = Math.max(0, n - (lockedCount.get(id) ?? 0));
-  if (locked.some((l) => l.discipline === 'sim') || t.attendees.length < SIM_MIN_PLAYERS) remaining.sim = 0;
+  // Zamčená simulace nese `discipline: 'sim'` bez ohledu na délku ligy; hrát se znovu nemá žádná z nich.
+  const simLocked = locked.some((l) => l.discipline === 'sim');
+  for (const id of ['sim', 'simShort', 'simFull'] as const) if (simLocked || t.attendees.length < SIM_MIN_PLAYERS) remaining[id] = 0;
   // Co se při tomto počtu hráčů hrát nedá (1 hráč: zápasy a cvičení s bránícím), se vynechá.
   for (const id of Object.keys(remaining) as DisciplineId[]) if (!playable(id, t.attendees.length)) remaining[id] = 0;
   return [...locked.map((l) => l.discipline), ...planSequence(remaining, t.disciplineOrder)];
@@ -139,7 +141,7 @@ export function buildCustomSchedule(t: ScheduleInput): Schedule {
 
     if (def.kind === 'sim') {
       // Vlna = polovina kola z doby míčku; starší trénink bez doby míčku pevně 20 min (18. 11. 2026).
-      const waveMin = t.ballSec?.sim !== undefined ? item.min / 2 : OLD_SIM_WAVE_MIN;
+      const waveMin = t.ballSec?.[def.id] !== undefined ? item.min / 2 : OLD_SIM_WAVE_MIN;
       let simRows: ScheduleRow[];
       if (lockedRound)
         simRows = lockedRound.rows.map((r, w) => ({ ...r, cells: cellsOf(r.cells.filter(Boolean) as Cell[], tables), time: item.start + w * waveMin }));
@@ -149,7 +151,7 @@ export function buildCustomSchedule(t: ScheduleInput): Schedule {
         simDoubles = sim.wave1.doubles + sim.wave2.doubles;
         simSingles = sim.wave1.singles + sim.wave2.singles;
         // Zápasy simulace po legech ve formátu tréninku (18. 11. 2026); zamčené kolo si nese svůj (starší v setech).
-        const fmt = formatOf(t.matchFormats, 'sim');
+        const fmt = formatOf(t.matchFormats, def.id);
         simRows = [sim.wave1, sim.wave2].map((w, wi) => ({
           roundNo,
           discipline: 'sim' as const,

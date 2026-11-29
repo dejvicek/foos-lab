@@ -95,6 +95,20 @@ export const DEFAULT_TIPS: Partial<Record<DisciplineId, readonly TipLine[]>> = {
   singles: [t('go', 'Leg do 6 jeden na jednoho, bez dalších pravidel.')],
   goalieWar: [t('go', 'Hraje se jen brankou a dvojkou, pětka a trojka se nepoužívají.')],
   penalty6: [t('go', 'Jeden střílí z trojky z nastaveného míče, druhý brání brankou a dvojkou.'), t('swap', 'Po každé střele se role prohodí.')],
+  simShort: [t('go', 'Kapitáni napíšou zápis, hosté první. Fáze začne, až potvrdí oba.'), t('ok', 'Bod za vyhraný zápas. Při 2 : 2 rozhodnou penalty.'), t('rec', 'Zápis i skóre v Moje hry.')],
+  simFull: [
+    t('go', 'Ligový zápis po fázích: 1+2, 3+4, 5, 6+7, 8+9, 10.'),
+    t('warn', 'Hráč hraje jen za jeden klíč a nejvýš jeden singl.'),
+    t('swap', 'Střídá se jen před fází.'),
+    t('ok', 'Při 5 : 5 rozhodnou penalty.'),
+  ],
+  twoBall: [
+    t('go', '2 na 2 se dvěma míčky, podávají oba obránci naráz.'),
+    t('ok', 'Gól a druhý míček zastavený (STOP) = 1 bod, dva góly = 2 body, góly obou stran = nic.'),
+    t('warn', 'Míček nesmí stát déle než 1 s, z hrany se nestřílí.'),
+    t('rec', '2 body = ťukni dvakrát.'),
+  ],
+  fourOnFour: [t('go', '4 na 4, každou tyč drží jeden hráč.'), t('warn', 'Druhou rukou se nedotýkej stolu ani spoluhráče – ztráta míče.')],
   sim: [t('go', 'Dva týmy s pevnou nominací, zápasy na víc legů podle formátu kola.'), t('warn', 'Rozhodující leg o 2 góly se stropem.'), t('ok', 'Vyhrává tým s víc vyhranými zápasy.')],
 };
 

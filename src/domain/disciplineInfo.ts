@@ -2,7 +2,7 @@ import type { ExplanationItem } from './content';
 import { DISCIPLINES, discipline, placesOf, roundStep, type DisciplineDef, type Places } from './disciplines';
 import { explanation } from './explain';
 import { catalogRoundMin } from './ballTime';
-import { SIM_MIN_PLAYERS } from './plan';
+import { SIM_FULL_MIN_PLAYERS, SIM_MIN_PLAYERS } from './plan';
 import { soloMetric } from './solo';
 import { tipsOf, type TipLine } from './tips';
 import type { DisciplineId } from './types';
@@ -51,7 +51,8 @@ export function disciplineFacts(id: DisciplineId): string[] {
   if (d.paired) out.push('2 kola, strany si prohodí role');
   if (d.needsPartner) out.push('s bránícím soupeřem');
   if (d.singlesOnly) out.push('jen singly');
-  if (d.kind === 'sim') out.push(`od ${SIM_MIN_PLAYERS} hráčů`);
+  if (d.leagueOnly) out.push('hraje se jen v simulaci ligy');
+  else if (d.kind === 'sim') out.push(`od ${d.id === 'simFull' ? SIM_FULL_MIN_PLAYERS : SIM_MIN_PLAYERS} hráčů`);
   out.push(`hraje se: ${placesText(placesOf(d))}`);
   return out;
 }

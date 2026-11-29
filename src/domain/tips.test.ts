@@ -17,7 +17,8 @@ describe('tahák disciplíny (27. 11. 2026)', () => {
   });
 
   it('vyřazené disciplíny tahák nemají (zůstávají jim dlouhé vysvětlivky)', () => {
-    for (const d of DEFAULT_DISCIPLINES.filter((x) => x.retired)) expect(tipsOf(d.id), d.id).toBeNull();
+    // Stará simulace si tahák nechává: sim bloky (explain.ts) se na ni dál odkazují, než je nahradí ligové disciplíny.
+    for (const d of DEFAULT_DISCIPLINES.filter((x) => x.retired && x.id !== 'sim')) expect(tipsOf(d.id), d.id).toBeNull();
   });
 
   it('Udržení míče na pětce: 3× rozehrát na 3 dotyky, dvakrát na střed, potřetí projít', () => {

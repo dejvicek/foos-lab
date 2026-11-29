@@ -59,7 +59,7 @@ describe('konfigurovatelný trénink v UI', () => {
     await discView(user, 'Kolo po kole');
     expect(preview()).toHaveTextContent('1. vlna');
     await discView(user, 'Plán disciplín');
-    await user.click(screen.getByRole('checkbox', { name: 'Simulace ligového kola' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Simulace ligy – zkrácená' }));
     await discView(user, 'Kolo po kole');
     expect(preview()).not.toHaveTextContent('1. vlna');
     const rows = within(preview()).getAllByRole('listitem').length;
@@ -109,13 +109,13 @@ describe('konfigurovatelný trénink v UI', () => {
 
   it('simulace BO5 do 5 zvolená v průvodci: uloží se do tréninku, legy do 5', async () => {
     const { user, repo } = await newTraining(8, 'disc');
-    const pick = screen.getByRole('combobox', { name: 'Formát zápasu: Simulace ligového kola' });
+    const pick = screen.getByRole('combobox', { name: 'Formát zápasu: Simulace ligy – zkrácená' });
     expect(pick).toHaveValue('3');
     await user.selectOptions(pick, '5');
     while (screen.queryByRole('button', { name: /^Další:/ })) await next(user);
     await user.click(screen.getByRole('button', { name: 'Zahájit trénink' }));
     await screen.findByRole('table', { name: 'Rozpis tréninku' });
-    expect(repo.snapshot().trainings[0].matchFormats?.sim).toEqual({ bestOf: 5, legTo: 5, finalWinBy2: true, cap: 8 });
+    expect(repo.snapshot().trainings[0].matchFormats?.simShort).toEqual({ bestOf: 5, legTo: 5, finalWinBy2: true, cap: 8 });
     await user.click(screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. vlna, stůl 1$/ }));
     expect(screen.getByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 5' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 6' })).toBeNull();
@@ -135,7 +135,7 @@ describe('konfigurovatelný trénink v UI', () => {
     await user.click(screen.getByRole('checkbox', { name: 'H4' }));
     expect(screen.queryByText(/Ještě chybí/)).toBeNull();
     await next(user);
-    expect(screen.getByRole('checkbox', { name: 'Simulace ligového kola' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Simulace ligy – zkrácená' })).toBeChecked();
     await discView(user, 'Kolo po kole');
     expect(preview()).toHaveTextContent('1. vlna');
   });

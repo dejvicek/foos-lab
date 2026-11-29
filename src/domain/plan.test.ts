@@ -7,13 +7,13 @@ describe('katalog disciplín', () => {
     expect(DISCIPLINES.map((d) => d.id)).toEqual([
       'warmup', 'warmupPasses', 'passWallLane', 'fiveBarControl', 'setShooting', 'penaltyKeeper', 'penaltySolo', 'backShotKeeper', 'backShotSolo',
       'clearing', 'looseBall', 'backRodsBuildUp', 'chain', 'streakShot3', 'streakPass5', 'streakShot2', 'streakPass2',
-      'normal', 'lossTax', 'wall', 'start03', 'start44', 'start45', 'start55', 'singles', 'goalieWar', 'penalty6', 'sim',
+      'normal', 'lossTax', 'wall', 'start03', 'start44', 'start45', 'start55', 'singles', 'goalieWar', 'penalty6', 'simShort', 'simFull', 'sim', 'twoBall', 'fourOnFour',
     ]);
     expect(discipline('start03')).toMatchObject({ kind: 'match', min: 5, start: [0, 3], name: 'Start 0:3' });
     expect(discipline('start03').lossTax).toBeUndefined();
     expect(discipline('lossTax')).toMatchObject({ lossTax: true, clubOnly: true });
     expect(discipline('singles')).toMatchObject({ kind: 'match', min: 8, singlesOnly: true });
-    expect(discipline('sim')).toMatchObject({ kind: 'sim', min: 40 });
+    expect(discipline('simShort')).toMatchObject({ kind: 'sim', min: 40 });
   });
 });
 

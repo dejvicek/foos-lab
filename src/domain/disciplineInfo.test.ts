@@ -36,7 +36,9 @@ describe('stránka Disciplíny – obsah', () => {
     expect(disciplineDuration('chain')).toEqual({ rounds: 1, min: 20 }); // 30 s × 40 pokusů
     expect(disciplineFacts('chain')).toEqual(['s bránícím soupeřem', 'hraje se: klubový trénink, duo']);
     expect(disciplineFacts('singles')).toEqual(['jen singly', 'hraje se: klubový trénink, duo']);
-    expect(disciplineFacts('sim')).toEqual(['od 4 hráčů', 'hraje se: klubový trénink']);
+    expect(disciplineFacts('simShort')).toEqual(['od 4 hráčů', 'hraje se: klubový trénink']);
+    expect(disciplineFacts('simFull')).toEqual(['od 8 hráčů', 'hraje se: klubový trénink']);
+    expect(disciplineFacts('twoBall')).toEqual(['hraje se jen v simulaci ligy', 'hraje se: ']);
   });
 
   it('obecná pravidla zápasů', () => {
@@ -53,6 +55,9 @@ describe('stránka Disciplíny – obsah', () => {
     expect(p('streakShot3')).toEqual(['solo', 'duo']);
     expect(p('normal')).toEqual(['club']); // v duu je to Jedničky
     expect(p('singles')).toEqual(['club', 'duo']);
-    expect(p('sim')).toEqual(['club']);
+    expect(p('simShort')).toEqual(['club']);
+    expect(p('simFull')).toEqual(['club']);
+    expect(p('sim')).toEqual([]); // vyřazená
+    expect(p('twoBall')).toEqual([]); // jen uvnitř ligy
   });
 });
