@@ -20,11 +20,20 @@ import {
   type PlayerRow,
   type ScoreRow,
   type SoloRow,
+  leagueFromRow,
+  leagueToData,
+  lineupFromRow,
+  lineupToData,
+  shotFromRow,
+  type LeagueRow,
+  type LineupRow,
+  type ShotRow,
   type TrainingRow,
 } from './mapping';
 import { parseSoloKey, soloKey } from '../domain/solo';
 import type { SoloMetric } from '../domain/types';
 import type { CatalogData } from '../domain/catalog';
+import { lineupKey } from '../domain/league';
 import { fromPostgrest, StorageError } from './errors';
 import type { AppData, Repository } from './repository';
 
@@ -67,20 +76,23 @@ export function supabaseRepository(client: SupabaseClient): Repository {
 
   /** Tabulky po stránkách včetně průběhu her (game_events, největší tabulka) – jen pro zálohu. */
   async function load(withEvents: boolean): Promise<AppData> {
-    const [players, trainings, scores, solo, times, events, catalogRes] = await Promise.all([
+    const [players, trainings, scores, solo, times, events, leagues, lineups, shots, catalogRes] = await Promise.all([
       selectAll<PlayerRow>(client, 'players', ['id']),
       selectAll<TrainingRow>(client, 'trainings', ['id']),
       selectAll<ScoreRow>(client, 'scores', ['training_id', 'match_id']),
       selectAll<SoloRow>(client, 'solo_results', ['training_id', 'player_id', 'metric', 'round']),
       selectAll<PlayTimeRow>(client, 'play_times', ['training_id', 'item_id']),
       withEvents ? selectAll<EventRow>(client, 'game_events', ['training_id', 'at', 'id']) : Promise.resolve([]),
+      selectAll<LeagueRow>(client, 'sim_league', ['training_id']),
+      selectAll<LineupRow>(client, 'sim_lineups', ['training_id', 'phase', 'side']),
+      selectAll<ShotRow>(client, 'penalty_shots', ['training_id', 'leg', 'seq']),
       client.from('catalog').select('data').eq('id', 1).maybeSingle(),
     ]);
     check(catalogRes);
     const catalog = catalogRes.data as { data: CatalogData } | null;
     return {
       players: players.map(playerFromRow),
-      trainings: trainings.map((t) => trainingFromRow(t, scores, solo, times, events)),
+      trainings: trainings.map((t) => trainingFromRow(t, scores, solo, times, events, { league: leagues, lineups, shots })),
       catalog: catalog?.data ?? {},
     };
   }
@@ -192,6 +204,31 @@ export function supabaseRepository(client: SupabaseClient): Repository {
       });
       return playTimeFromRow(check<PlayTimeRow>(res));
     },
+    async setupLeague(trainingId, s) {
+      const res = await client.rpc('league_setup', { p_training: trainingId, p_data: leagueToData(s) });
+      return leagueFromRow(check<LeagueRow>(res));
+    },
+    async setLeagueTeams(trainingId, s) {
+      const res = await client.rpc('league_set_teams', { p_training: trainingId, p_data: leagueToData(s) });
+      return leagueFromRow(check<LeagueRow>(res));
+    },
+    async setPenaltyFirst(trainingId, side) {
+      const res = await client.rpc('league_penalty_first', { p_training: trainingId, p_side: side });
+      return leagueFromRow(check<LeagueRow>(res));
+    },
+    async saveLineup(trainingId, phaseId, side, l, confirm) {
+      const res = await client.rpc('save_lineup', { p_training: trainingId, p_phase: phaseId, p_side: side, p_data: lineupToData(l), p_confirm: confirm });
+      return lineupFromRow(check<LineupRow>(res));
+    },
+    async tapPenalty(trainingId, shot) {
+      const res = await client.rpc('tap_penalty', {
+        p_training: trainingId, p_id: shot.id, p_leg: shot.leg, p_seq: shot.seq, p_shooter: shot.shooter, p_keeper: shot.keeper, p_goal: shot.goal, p_at: new Date(shot.at).toISOString(),
+      });
+      return shotFromRow(check<ShotRow>(res));
+    },
+    async undoPenalty(trainingId, shotId) {
+      check(await client.rpc('undo_penalty', { p_training: trainingId, p_id: shotId }));
+    },
     subscribe(h) {
       const ch = client
         // Jedinečné jméno: StrictMode / rychlé znovupřihlášení jinak dostane odcházející kanál.
@@ -216,6 +253,22 @@ export function supabaseRepository(client: SupabaseClient): Repository {
           const row = (p.new && Object.keys(p.new).length ? p.new : p.old) as PlayTimeRow;
           if (!row?.training_id) return;
           h.playTime(row.training_id, row.item_id, p.eventType === 'DELETE' ? null : playTimeFromRow(row));
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sim_league' }, (p) => {
+          const row = (p.new && Object.keys(p.new).length ? p.new : p.old) as LeagueRow;
+          if (!row?.training_id) return;
+          h.league(row.training_id, p.eventType === 'DELETE' ? null : leagueFromRow(row));
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sim_lineups' }, (p) => {
+          const row = (p.new && Object.keys(p.new).length ? p.new : p.old) as LineupRow;
+          if (!row?.training_id) return;
+          h.lineup(row.training_id, lineupKey(row.phase, row.side), p.eventType === 'DELETE' ? null : lineupFromRow(row));
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'penalty_shots' }, (p) => {
+          const gone = p.eventType === 'DELETE';
+          const row = (gone ? p.old : p.new) as ShotRow;
+          // Smazaná střela nese z řádku jen klíč (training_id, leg, seq) – stačí ji najít podle místa.
+          if (row?.training_id) h.shot(row.training_id, gone ? ({ id: row.id ?? '', leg: row.leg, seq: row.seq } as ReturnType<typeof shotFromRow>) : shotFromRow(row), gone);
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'trainings' }, (p) => {
           if (p.eventType === 'DELETE') return h.training(null, (p.old as TrainingRow).id);

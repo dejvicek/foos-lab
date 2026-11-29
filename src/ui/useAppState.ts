@@ -16,7 +16,7 @@ import { freshOnly, noOutbox, type Outbox, type Queued } from '../storage/outbox
 import { withoutEvents, type SnapshotStore } from '../storage/snapshot';
 import type { AppData, Repository } from '../storage/repository';
 import { newUuid } from './ids';
-import { applyChanges, mergeRemote, mergeTrainingEcho, pendingKey } from './merge';
+import { applyChanges, mergeRemote, mergeTrainingEcho, pendingKey, withLeague, withLineup, withShot } from './merge';
 
 export type Status = 'loading' | 'error' | 'ready';
 export type SaveState = 'idle' | 'saving' | 'retrying';
@@ -117,6 +117,9 @@ const inTraining = (d: AppData, id: string, fn: (t: Training) => Training): AppD
 /** Převezme stav po zápisu vrácený serverem. */
 function withResult(d: AppData, r: Exclude<OpResult, { kind: 'training' }>): AppData {
   return inTraining(d, r.trainingId, (t) => {
+    if (r.kind === 'league') return withLeague(t, r.setup);
+    if (r.kind === 'lineup') return withLineup(t, r.key, r.lineup);
+    if (r.kind === 'shot') return withShot(t, r.shot, false);
     if (r.kind === 'score') {
       const scores = { ...t.scores };
       if (isEmptyScore(r.score)) delete scores[r.matchId];
@@ -415,6 +418,18 @@ export function useAppState(
       playTime: live((tid, itemId, p) => {
         if (busy(pendingKey.time(tid, itemId))) return;
         update((d) => inTraining(d, tid, (t) => withPlayTime(t, itemId, p)));
+      }),
+      league: live((tid, s) => {
+        if (busy(pendingKey.league(tid))) return;
+        update((d) => inTraining(d, tid, (t) => withLeague(t, s)));
+      }),
+      lineup: live((tid, key, l) => {
+        if (busy(pendingKey.lineup(tid, key))) return;
+        update((d) => inTraining(d, tid, (t) => withLineup(t, key, l)));
+      }),
+      shot: live((tid, shot, gone) => {
+        if (busy(pendingKey.shots(tid))) return;
+        update((d) => inTraining(d, tid, (t) => withShot(t, shot, gone)));
       }),
       event: live((tid, e) => update((d) => inTraining(d, tid, (t) => withEvent(t, e)))),
       resync: () => {

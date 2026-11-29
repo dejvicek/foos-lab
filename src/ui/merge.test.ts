@@ -46,8 +46,8 @@ describe('slučování dat ze serveru s lokálními čekajícími zápisy', () =
 
 describe('dorovnání jen o změny (applyChanges)', () => {
   const ch = (over: Partial<Changes> = {}): Changes => ({
-    cursor: 'c2', players: [], trainings: [], scores: [], solo: [], playTimes: [],
-    deleted: { players: [], trainings: [], scores: [], solo: [], playTimes: [] }, ...over,
+    cursor: 'c2', players: [], trainings: [], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [],
+    deleted: { players: [], trainings: [], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [] }, ...over,
   });
   const p = (id: string, name = id) => ({ id, name, archived: false, order: 0 });
 
@@ -68,8 +68,8 @@ describe('dorovnání jen o změny (applyChanges)', () => {
       ch({
         scores: [{ trainingId: 't1', matchId: 'm1', score: { ga: 4, gb: 0 } }, { trainingId: 't1', matchId: 'm3', score: { ga: 0, gb: 1 } }],
         solo: [{ trainingId: 't1', playerId: 'a', key: 'chain', value: 9, attempts: 12 }, { trainingId: 't1', playerId: 'b', key: 'chain', value: 1, attempts: null }],
-        playTimes: [{ trainingId: 't1', itemId: 'm1', time: { startedAt: 10, endedAt: 50 } }],
-        deleted: { players: [], trainings: [], scores: [{ trainingId: 't1', matchId: 'm2' }], solo: [{ trainingId: 't1', playerId: 'a', key: 'x@1' }], playTimes: [{ trainingId: 't1', itemId: 'm2' }] },
+        playTimes: [{ trainingId: 't1', itemId: 'm1', time: { startedAt: 10, endedAt: 50 } }], league: [], lineups: [], shots: [],
+        deleted: { players: [], trainings: [], scores: [{ trainingId: 't1', matchId: 'm2' }], solo: [{ trainingId: 't1', playerId: 'a', key: 'x@1' }], playTimes: [{ trainingId: 't1', itemId: 'm2' }], league: [], lineups: [], shots: [] },
       }),
       none,
     );
@@ -83,7 +83,7 @@ describe('dorovnání jen o změny (applyChanges)', () => {
 
   it('řádek smazaný a znovu zapsaný platí (zápis má přednost před záznamem o smazání)', () => {
     const local: AppData = { players: [], trainings: [t({ scores: { m1: { ga: 1, gb: 0 } } })] };
-    const out = applyChanges(local, ch({ scores: [{ trainingId: 't1', matchId: 'm1', score: { ga: 2, gb: 0 } }], deleted: { players: [], trainings: [], scores: [{ trainingId: 't1', matchId: 'm1' }], solo: [], playTimes: [] } }), none);
+    const out = applyChanges(local, ch({ scores: [{ trainingId: 't1', matchId: 'm1', score: { ga: 2, gb: 0 } }], deleted: { players: [], trainings: [], scores: [{ trainingId: 't1', matchId: 'm1' }], solo: [], playTimes: [], league: [], lineups: [], shots: [] } }), none);
     expect(out.trainings[0].scores).toEqual({ m1: { ga: 2, gb: 0 } });
   });
 
@@ -95,7 +95,7 @@ describe('dorovnání jen o změny (applyChanges)', () => {
       ch({
         trainings: [t({ tables: 3 }), t({ id: 'new' })],
         scores: [{ trainingId: 'new', matchId: 'm9', score: { ga: 6, gb: 2 } }],
-        deleted: { players: [], trainings: ['gone'], scores: [], solo: [], playTimes: [] },
+        deleted: { players: [], trainings: ['gone'], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [] },
       }),
       none,
     );
@@ -106,7 +106,7 @@ describe('dorovnání jen o změny (applyChanges)', () => {
 
   it('hráči a katalog: změnění se přepíšou, smazaní zmizí, noví přibudou', () => {
     const local: AppData = { players: [p('a'), p('b')], trainings: [], catalog: { skills: [] } };
-    const out = applyChanges(local, ch({ players: [p('a', 'Adam'), p('c')], catalog: {}, deleted: { players: ['b'], trainings: [], scores: [], solo: [], playTimes: [] } }), none);
+    const out = applyChanges(local, ch({ players: [p('a', 'Adam'), p('c')], catalog: {}, deleted: { players: ['b'], trainings: [], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [] } }), none);
     expect(out.players).toEqual([p('a', 'Adam'), p('c')]);
     expect(out.catalog).toEqual({});
     expect(applyChanges(local, ch(), none).catalog).toEqual({ skills: [] });
@@ -128,7 +128,7 @@ describe('dorovnání jen o změny (applyChanges)', () => {
         scores: [{ trainingId: 't1', matchId: 'm1', score: { ga: 1, gb: 0 } }],
         solo: [{ trainingId: 't1', playerId: 'a', key: 'chain', value: 1, attempts: null }],
         playTimes: [{ trainingId: 't1', itemId: 'm1', time: { startedAt: 1, endedAt: 2 } }],
-        deleted: { players: [], trainings: ['mine'], scores: [], solo: [], playTimes: [] },
+        deleted: { players: [], trainings: ['mine'], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [] },
       }),
       busy,
     );

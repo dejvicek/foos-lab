@@ -1,4 +1,4 @@
-import { drillTapToJson, eventFromRow, loadedFromJson, scoreTapToJson, type ChangesJson, isEmptyScore, playerFromRow, playerToRow, playTimeFromRow, playTimeToRow, scoreToRow, soloRow, soloToRows, trainingFromRow, trainingToRow } from './mapping';
+import { drillTapToJson, eventFromRow, loadedFromJson, scoreTapToJson, type ChangesJson, isEmptyScore, playerFromRow, playerToRow, playTimeFromRow, playTimeToRow, scoreToRow, soloRow, soloToRows, trainingFromRow, trainingToRow, leagueFromRow, leagueToData, lineupFromRow, lineupToData, shotFromRow } from './mapping';
 import type { Player, Training } from '../domain/types';
 
 const player: Player = { id: 'p1', name: 'Honza', archived: false, order: 3 };
@@ -202,6 +202,9 @@ describe('odpověď changes_since', () => {
       scores: [{ trainingId: 't1', matchId: 'm2' }],
       solo: [{ trainingId: 't1', playerId: 'a', key: 'chain' }],
       playTimes: [{ trainingId: 't1', itemId: 'm2' }],
+      league: [],
+      lineups: [],
+      shots: [],
     });
   });
 });
@@ -212,5 +215,60 @@ describe('verze nastavení tréninku', () => {
     expect(trainingFromRow(row, [], []).version).toBe(7);
     expect('version' in trainingToRow({ ...training, version: 7 })).toBe(false);
     expect(trainingFromRow(trainingToRow(training), [], []).version).toBeUndefined();
+  });
+});
+
+describe('simulace ligy (migrace 34)', () => {
+  const league = { training_id: 't1', data: { length: 'short' as const, home: ['a'], guest: ['b'], homeCaptain: 'a', guestCaptain: 'b' }, updated_at: '2026-11-30T10:00:00Z' };
+  const lineup = { training_id: 't1', phase: '1-2', side: 'guest' as const, data: { keys: ['b'] }, confirmed_at: '2026-11-30T10:01:00Z', by: 'b' };
+  const shot = { training_id: 't1', leg: 1, seq: 2, id: 'x1', shooter: 'a', keeper: 'b', goal: true, at: '2026-11-30T10:02:00Z' };
+  const row = { id: 't1', date: '2026-11-30', start_time: '18:00', sim_split: 'order', sim_teams: null, format: 'custom', duration_min: 120, plan: {}, locked_rounds: [], breaks: null, created_by: null, mode: 'team', tables: 2, attendees: ['a'], notes: null, updated_at: 'x' };
+
+  it('řádky tam a zpět; `at` ligy z updated_at', () => {
+    expect(leagueFromRow(league)).toEqual({ length: 'short', home: ['a'], guest: ['b'], homeCaptain: 'a', guestCaptain: 'b', at: Date.parse('2026-11-30T10:00:00Z') });
+    expect(leagueToData({ ...leagueFromRow(league), penaltyFirst: 'home' })).toEqual(league.data);
+    expect(lineupFromRow(lineup)).toEqual({ keys: ['b'], confirmedAt: Date.parse('2026-11-30T10:01:00Z'), by: 'b' });
+    expect(lineupFromRow({ ...lineup, data: null, confirmed_at: null, by: null })).toEqual({});
+    expect(lineupToData(lineupFromRow(lineup))).toEqual({ keys: ['b'] });
+    expect(shotFromRow(shot)).toEqual({ id: 'x1', leg: 1, seq: 2, shooter: 'a', keeper: 'b', goal: true, at: Date.parse('2026-11-30T10:02:00Z') });
+  });
+
+  it('trénink nese jen svou ligu, sestavy podle klíče a střely seřazené', () => {
+    const t = trainingFromRow(row as never, [], [], [], [], {
+      league: [league, { ...league, training_id: 'jiny' }],
+      lineups: [lineup, { ...lineup, training_id: 'jiny' }],
+      shots: [shot, { ...shot, seq: 1, id: 'x0' }, { ...shot, training_id: 'jiny' }],
+    });
+    expect(t.league?.homeCaptain).toBe('a');
+    expect(Object.keys(t.lineups!)).toEqual(['1-2|guest']);
+    expect(t.penaltyShots!.map((s) => s.seq)).toEqual([1, 2]);
+    const none = trainingFromRow(row as never, [], []);
+    expect(none.league).toBeUndefined();
+    expect(none.lineups).toBeUndefined();
+    expect(none.penaltyShots).toBeUndefined();
+  });
+
+  it('changes_since: změny i smazané klíče; kompletní data vkládají do tréninku', () => {
+    const base = { cursor: 'c', players: [], trainings: [row], scores: [], solo_results: [], play_times: [], catalog: null };
+    const out = loadedFromJson({
+      ...base, full: false, sim_league: [league], sim_lineups: [lineup], penalty_shots: [shot],
+      deleted: [
+        { tbl: 'sim_league', key: { training_id: 't9' } },
+        { tbl: 'sim_lineups', key: { training_id: 't1', phase: '3-4', side: 'home' } },
+        { tbl: 'penalty_shots', key: { training_id: 't1', leg: 2, seq: 3 } },
+      ],
+    } as unknown as ChangesJson);
+    if (!('changes' in out)) throw new Error('mají být změny');
+    expect(out.changes.league[0]).toMatchObject({ trainingId: 't1', setup: { homeCaptain: 'a' } });
+    expect(out.changes.lineups).toEqual([{ trainingId: 't1', key: '1-2|guest', lineup: lineupFromRow(lineup) }]);
+    expect(out.changes.shots[0]).toMatchObject({ trainingId: 't1', shot: { id: 'x1' } });
+    expect(out.changes.deleted).toMatchObject({ league: ['t9'], lineups: [{ trainingId: 't1', key: '3-4|home' }], shots: [{ trainingId: 't1', leg: 2, seq: 3 }] });
+    const full = loadedFromJson({ ...base, full: true, sim_league: [league], sim_lineups: [lineup], penalty_shots: [shot], deleted: [] } as unknown as ChangesJson);
+    if (!('full' in full)) throw new Error('má být kompletní');
+    expect(full.full.trainings[0]).toMatchObject({ league: { homeCaptain: 'a' }, penaltyShots: [{ id: 'x1' }] });
+    // starší odpověď serveru nic z toho nemá
+    const old = loadedFromJson({ ...base, full: false, deleted: [] } as unknown as ChangesJson);
+    if (!('changes' in old)) throw new Error('mají být změny');
+    expect(old.changes.league).toEqual([]);
   });
 });

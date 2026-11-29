@@ -23,6 +23,15 @@ describe('uložený stav appky', () => {
     expect(out.cursor).toBeUndefined();
   });
 
+  it('uložený stav nese ligu, sestavy a střely a načte je zpět', async () => {
+    const league = { length: 'short' as const, home: ['a'], guest: ['d'], homeCaptain: 'a', guestCaptain: 'd', penaltyFirst: 'home' as const, at: 1 };
+    const full = { ...t, league, lineups: { 'pen|home': { order: ['a'], confirmedAt: 2 } }, penaltyShots: [{ id: 's1', leg: 1, seq: 1, shooter: 'a', keeper: 'd', goal: true, at: 3 }] };
+    const box = memorySnapshot();
+    await box.save({ data: withoutEvents({ players: [], trainings: [full] }), cursor: 'c', savedAt: 1 });
+    const back = (await box.load())!.data.trainings[0];
+    expect(back).toMatchObject({ league, lineups: full.lineups, penaltyShots: full.penaltyShots });
+  });
+
   it('idbSnapshot: bez IndexedDB (starý prohlížeč, testy) nic neukládá a nic nehlásí', async () => {
     const box = idbSnapshot('hrac-1');
     await box.save({ data: { players: [], trainings: [] }, cursor: null, savedAt: 1 });

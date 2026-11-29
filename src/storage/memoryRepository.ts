@@ -1,6 +1,9 @@
 import { isEmptyScore } from '../domain/training';
 import { StorageError } from './errors';
-import type { GameEvent, PlayTime, Score, Training } from '../domain/types';
+import { canConfirm, penaltyStatus } from '../domain/lineup';
+import { lineupKey } from '../domain/league';
+import { lastShot } from '../domain/penalty';
+import type { GameEvent, LeagueSetup, Lineup, PenaltyShot, PlayTime, Score, Training } from '../domain/types';
 import { markReady } from '../domain/queue';
 import type { AppData, RemoteHandlers, Repository } from './repository';
 
@@ -8,7 +11,7 @@ const copy = <T>(v: T): T => structuredClone(v);
 
 /** Nastavení tréninku, jehož změna zvedá verzi (klíče seřazené – porovnává se text). */
 function settingsOf(t: Training): string {
-  const { scores: _s, soloResults: _r, soloAttempts: _a, events: _e, playTimes: _p, lockedRounds: _l, simTeams: _t, version: _v, ...rest } = t;
+  const { scores: _s, soloResults: _r, soloAttempts: _a, events: _e, playTimes: _p, lockedRounds: _l, simTeams: _t, version: _v, league: _g, lineups: _u, penaltyShots: _h, ...rest } = t;
   return JSON.stringify(Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))));
 }
 
@@ -62,6 +65,12 @@ export function memoryRepository(
   };
 
   const training = (id: string) => data.trainings.find((t) => t.id === id);
+  const trainingOr = (id: string): Training => {
+    const t = training(id);
+    if (!t) throw new StorageError('Trénink neexistuje', true, 'trénink už neexistuje');
+    return t;
+  };
+  const denied = (why: string) => new StorageError(`Zápis odmítnut: ${why}`, true, 'server změnu odmítl');
   const listeners = new Set<RemoteHandlers>();
   const fanOut: RemoteHandlers = {
     score: (...a) => listeners.forEach((l) => l.score(...a)),
@@ -70,6 +79,9 @@ export function memoryRepository(
     resync: () => listeners.forEach((l) => l.resync()),
     playTime: (...a) => listeners.forEach((l) => l.playTime(...a)),
     event: (...a) => listeners.forEach((l) => l.event(...a)),
+    league: (...a) => listeners.forEach((l) => l.league(...a)),
+    lineup: (...a) => listeners.forEach((l) => l.lineup(...a)),
+    shot: (...a) => listeners.forEach((l) => l.shot(...a)),
     live: (...a) => listeners.forEach((l) => l.live?.(...a)),
   };
 
@@ -143,6 +155,13 @@ export function memoryRepository(
         else delete next.playTimes;
         if (existing?.events) next.events = existing.events;
         else delete next.events;
+        // Liga, sestavy a střely se ukládají zvlášť (jako časy utkání) – uložení tréninku je nemění.
+        if (existing?.league) next.league = existing.league;
+        else delete next.league;
+        if (existing?.lineups) next.lineups = existing.lineups;
+        else delete next.lineups;
+        if (existing?.penaltyShots) next.penaltyShots = existing.penaltyShots;
+        else delete next.penaltyShots;
         // Verze roste jen se změnou nastavení – ne se zamčením kol a týmů simulace (jako v databázi).
         next.version = !existing ? 1 : (existing.version ?? 1) + (settingsOf(existing) === settingsOf(next) ? 0 : 1);
         data.trainings = existing ? data.trainings.map((x) => (x.id === t.id ? next : x)) : [...data.trainings, next];
@@ -259,6 +278,59 @@ export function memoryRepository(
         const started = cur.startedAt ?? startedAt;
         t.playTimes = { ...t.playTimes, [itemId]: { ...cur, ...(started !== undefined ? { startedAt: started } : {}), endedAt: cur.endedAt ?? endedAt } };
       }).then((): PlayTime => copy(training(trainingId)?.playTimes?.[itemId] ?? {})),
+    setupLeague: (trainingId, s) =>
+      write(() => {
+        const t = trainingOr(trainingId);
+        if (!t.league) t.league = copy(s); // první zápis vyhrává
+      }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
+    setLeagueTeams: (trainingId, s) =>
+      write(() => {
+        const t = trainingOr(trainingId);
+        if (Object.values(t.lineups ?? {}).some((l) => l.confirmedAt != null)) throw denied('týmy už nejdou měnit, sestava je potvrzená');
+        const keep = t.league?.penaltyFirst;
+        const { penaltyFirst: _p, ...rest } = copy(s);
+        t.league = { ...rest, ...(keep ? { penaltyFirst: keep } : {}) };
+      }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
+    setPenaltyFirst: (trainingId, side) =>
+      write(() => {
+        const t = trainingOr(trainingId);
+        if (!t.league) throw denied('liga není založená');
+        if (!t.league.penaltyFirst) t.league = { ...t.league, penaltyFirst: side };
+      }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
+    saveLineup: (trainingId, phaseId, side, l, confirm) =>
+      write(() => {
+        const t = trainingOr(trainingId);
+        if (!t.league) throw denied('liga není založená');
+        const key = lineupKey(phaseId, side);
+        const cur = t.lineups?.[key];
+        const data = ({ confirmedAt: _c, by: _b, ...rest }: Lineup) => JSON.stringify(Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))));
+        if (cur?.confirmedAt != null) {
+          // Potvrzená sestava je finální; stejná data jen vrátí (opakovaný zápis).
+          if (data(cur) !== data(l)) throw denied('sestava je potvrzená');
+          return;
+        }
+        if (confirm && !canConfirm(t.league, t.lineups ?? {}, phaseId, side)) throw denied('sestavu zatím nejde potvrdit');
+        const { confirmedAt: _c, ...rest } = copy(l);
+        t.lineups = { ...t.lineups, [key]: confirm ? { ...rest, confirmedAt: Date.now() } : (({ by: _b, ...d }) => d)(rest) };
+      }).then((): Lineup => copy(training(trainingId)!.lineups![lineupKey(phaseId, side)])),
+    tapPenalty: (trainingId, shot) =>
+      write(() => {
+        const t = trainingOr(trainingId);
+        if (!t.league?.penaltyFirst) throw denied('není los rozstřelu');
+        if (penaltyStatus(t.lineups ?? {}) !== 'confirmed') throw denied('pořadí rozstřelu není potvrzené');
+        const shots = t.penaltyShots ?? [];
+        if (shots.some((x) => x.id === shot.id || (x.leg === shot.leg && x.seq === shot.seq))) return; // už zapsáno
+        t.penaltyShots = [...shots, copy(shot)].sort((a, b) => a.leg - b.leg || a.seq - b.seq);
+      }).then((): PenaltyShot => copy(training(trainingId)!.penaltyShots!.find((x) => x.leg === shot.leg && x.seq === shot.seq) ?? training(trainingId)!.penaltyShots!.find((x) => x.id === shot.id)!)),
+    undoPenalty: (trainingId, shotId) =>
+      write(() => {
+        const t = trainingOr(trainingId);
+        const last = lastShot(t.penaltyShots ?? []);
+        if (!last || last.id !== shotId) return; // jen poslední střela; opakování nic nemění
+        const rest = (t.penaltyShots ?? []).filter((x) => x.id !== shotId);
+        if (rest.length) t.penaltyShots = rest;
+        else delete t.penaltyShots;
+      }),
     subscribe: (h) => {
       listeners.add(h);
       // Jako Realtime: po připojení odběru se ohlásí (appka pak načte / dorovná data).

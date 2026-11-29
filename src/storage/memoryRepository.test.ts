@@ -1,4 +1,5 @@
 import { memoryRepository } from './memoryRepository';
+import { StorageError } from './errors';
 import type { Training } from '../domain/types';
 
 const t: Training = { id: 't1', date: '2026-10-31', startTime: '18:00', soloResults: {}, simSplit: 'order', simTeams: null, format: 'classic', durationMin: 180, plan: {}, lockedRounds: [], mode: 'team', tables: 4, attendees: [], scores: {} };
@@ -146,7 +147,7 @@ describe('memoryRepository – načítání po částech', () => {
   it('po přihlášení k odběru ohlásí připojení (jako Realtime) a počítá načtení', async () => {
     const repo = memoryRepository({ players: [], trainings: [t] });
     let joined = 0;
-    const off = repo.subscribe({ score() {}, solo() {}, training() {}, playTime() {}, event() {}, resync: () => joined++ });
+    const off = repo.subscribe({ score() {}, solo() {}, training() {}, playTime() {}, event() {}, league() {}, lineup() {}, shot() {}, resync: () => joined++ });
     await Promise.resolve();
     expect(joined).toBe(1);
     off();
@@ -195,5 +196,112 @@ describe('memoryRepository – verze nastavení tréninku', () => {
     await repo.deleteTraining('t1');
     await expect(repo.saveTraining({ ...t, tables: 2 }, 1)).rejects.toMatchObject({ permanent: true });
     expect(repo.snapshot().trainings).toEqual([]);
+  });
+});
+
+describe('simulace ligy (migrace 34)', () => {
+  const setup = { length: 'short' as const, home: ['a', 'b', 'c'], guest: ['d', 'e', 'f'], homeCaptain: 'a', guestCaptain: 'd', at: 1 };
+  const lineup = { keys: ['a', 'b'] };
+  const fresh = async () => {
+    const repo = memoryRepository();
+    await repo.saveTraining(t);
+    return repo;
+  };
+  const shot = (seq: number, id = `s${seq}`) => ({ id, leg: 1, seq, shooter: 'a', keeper: 'd', goal: true, at: seq });
+
+  it('dvojí setupLeague vrátí první; trénink po loadAll nese liga, sestavy i střely', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    const again = await repo.setupLeague('t1', { ...setup, home: ['x', 'y', 'z'], homeCaptain: 'x' });
+    expect(again.home).toEqual(['a', 'b', 'c']);
+    await repo.saveLineup('t1', 'pen', 'home', { order: ['a'] }, true);
+    await repo.saveLineup('t1', 'pen', 'guest', { order: ['d'] }, true);
+    await repo.setPenaltyFirst('t1', 'guest');
+    await repo.tapPenalty('t1', shot(1));
+    const tr = (await repo.loadAll()).trainings[0];
+    expect(tr.league).toMatchObject({ home: ['a', 'b', 'c'], penaltyFirst: 'guest' });
+    expect(Object.keys(tr.lineups!).sort()).toEqual(['pen|guest', 'pen|home']);
+    expect(tr.penaltyShots).toHaveLength(1);
+  });
+
+  it('saveTraining liga, sestavy a střely nemění ani nemaže', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    await repo.saveTraining({ ...t, notes: 'x' });
+    expect(repo.snapshot().trainings[0].league).toMatchObject({ homeCaptain: 'a' });
+  });
+
+  it('setPenaltyFirst: první los platí', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    await repo.setPenaltyFirst('t1', 'home');
+    expect((await repo.setPenaltyFirst('t1', 'guest')).penaltyFirst).toBe('home');
+  });
+
+  it('saveLineup domácích před hosty odmítne StorageError; hosté pak domácí projdou', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    await expect(repo.saveLineup('t1', '1-2', 'home', lineup, true)).rejects.toMatchObject({ permanent: true });
+    await repo.saveLineup('t1', '1-2', 'home', lineup, false); // rozpracovaná jde
+    await repo.saveLineup('t1', '1-2', 'guest', { keys: ['d', 'e'] }, true);
+    const home = await repo.saveLineup('t1', '1-2', 'home', lineup, true);
+    expect(home.confirmedAt).toBeDefined();
+  });
+
+  it('potvrzená sestava je finální; stejná data se jen vrátí', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    const first = await repo.saveLineup('t1', '1-2', 'guest', { keys: ['d', 'e'] }, true);
+    expect(await repo.saveLineup('t1', '1-2', 'guest', { keys: ['d', 'e'] }, true)).toEqual(first);
+    await expect(repo.saveLineup('t1', '1-2', 'guest', { keys: ['d', 'f'] }, true)).rejects.toBeInstanceOf(StorageError);
+  });
+
+  it('hosté ve fázi s volbou nepotvrdí, dokud domácí nemají volbu', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', { ...setup, length: 'full' });
+    await expect(repo.saveLineup('t1', '5', 'guest', { picks: {} }, true)).rejects.toBeInstanceOf(StorageError);
+    await repo.saveLineup('t1', '5', 'home', { choice: 'twoBall' as never }, false);
+    await expect(repo.saveLineup('t1', '5', 'guest', { picks: {} }, true)).resolves.toBeDefined();
+  });
+
+  it('týmy nejdou měnit po prvním potvrzení; předtím ano a los zůstane', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    await repo.setPenaltyFirst('t1', 'home');
+    const changed = await repo.setLeagueTeams('t1', { ...setup, homeCaptain: 'b' });
+    expect(changed).toMatchObject({ homeCaptain: 'b', penaltyFirst: 'home' });
+    await repo.saveLineup('t1', '1-2', 'guest', { keys: ['d', 'e'] }, true);
+    await expect(repo.setLeagueTeams('t1', setup)).rejects.toMatchObject({ permanent: true });
+  });
+
+  it('tapPenalty: stejné místo i ID dvakrát = jedna střela; bez losu a potvrzených pořadí nejde', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    await expect(repo.tapPenalty('t1', shot(1))).rejects.toBeInstanceOf(StorageError);
+    await repo.setPenaltyFirst('t1', 'home');
+    await expect(repo.tapPenalty('t1', shot(1))).rejects.toBeInstanceOf(StorageError);
+    await repo.saveLineup('t1', 'pen', 'home', { order: ['a'] }, true);
+    await repo.saveLineup('t1', 'pen', 'guest', { order: ['d'] }, true);
+    await repo.tapPenalty('t1', shot(2));
+    await repo.tapPenalty('t1', shot(1));
+    const same = await repo.tapPenalty('t1', shot(1, 'jine-id'));
+    expect(same.id).toBe('s1');
+    await repo.tapPenalty('t1', shot(3, 's1'));
+    expect(repo.snapshot().trainings[0].penaltyShots!.map((s) => s.seq)).toEqual([1, 2]);
+  });
+
+  it('undoPenalty smaže jen poslední střelu', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    await repo.setPenaltyFirst('t1', 'home');
+    await repo.saveLineup('t1', 'pen', 'home', { order: ['a'] }, true);
+    await repo.saveLineup('t1', 'pen', 'guest', { order: ['d'] }, true);
+    await repo.tapPenalty('t1', shot(1));
+    await repo.tapPenalty('t1', shot(2));
+    await repo.undoPenalty('t1', 's1');
+    expect(repo.snapshot().trainings[0].penaltyShots).toHaveLength(2);
+    await repo.undoPenalty('t1', 's2');
+    await repo.undoPenalty('t1', 's2');
+    expect(repo.snapshot().trainings[0].penaltyShots!.map((s) => s.id)).toEqual(['s1']);
   });
 });

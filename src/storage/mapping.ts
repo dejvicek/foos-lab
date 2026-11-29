@@ -1,7 +1,8 @@
 import { DEFAULT_START, parseSoloKey, soloKey, soloMetric } from '../domain/solo';
 import { isEmptyScore } from '../domain/training';
+import { lineupKey } from '../domain/league';
 import { DISCIPLINES } from '../domain/disciplines';
-import type { MatchId, Mode, Player, PlayerId, Score, LockedRound, SimSplit, SimTeams, SoloKey, SoloMetric, SoloResults, TrainingFormat, TableCount, Training, Breaks, PlayTime, PlayTimes, GameEvent } from '../domain/types';
+import type { MatchId, Mode, Player, PlayerId, Score, LockedRound, SimSplit, SimTeams, SoloKey, SoloMetric, SoloResults, TrainingFormat, TableCount, Training, Breaks, PlayTime, PlayTimes, GameEvent, LeagueSetup, LeagueSide, Lineup, PenaltyShot } from '../domain/types';
 
 import type { CatalogData } from '../domain/catalog';
 import type { AppData, DrillTap, Loaded, ScoreTap } from './repository';
@@ -118,7 +119,15 @@ function scoreFromRow(r: ScoreRow): Score {
 
 const KNOWN = new Set<string>(DISCIPLINES.map((d) => d.id));
 
-export function trainingFromRow(r: TrainingRow, scores: ScoreRow[], solo: SoloRow[], times: PlayTimeRow[] = [], events: EventRow[] = []): Training {
+export function trainingFromRow(
+  r: TrainingRow,
+  scores: ScoreRow[],
+  solo: SoloRow[],
+  times: PlayTimeRow[] = [],
+  events: EventRow[] = [],
+  /** Simulace ligy (migrace 34): řádky tří tabulek; z nich se vezme jen to, co patří tréninku. */
+  sim: { league?: LeagueRow[]; lineups?: LineupRow[]; shots?: ShotRow[] } = {},
+): Training {
   const soloResults: SoloResults = {};
   const soloAttempts: SoloResults = {};
   for (const x of solo) {
@@ -161,6 +170,19 @@ export function trainingFromRow(r: TrainingRow, scores: ScoreRow[], solo: SoloRo
       for (const x of mine) playTimes[x.item_id] = playTimeFromRow(x);
       return { playTimes };
     })(),
+    ...(() => {
+      const row = sim.league?.find((x) => x.training_id === r.id);
+      return row ? { league: leagueFromRow(row) } : {};
+    })(),
+    ...(() => {
+      const mine = (sim.lineups ?? []).filter((x) => x.training_id === r.id);
+      if (!mine.length) return {};
+      return { lineups: Object.fromEntries(mine.map((x) => [lineupKey(x.phase, x.side), lineupFromRow(x)])) };
+    })(),
+    ...(() => {
+      const mine = (sim.shots ?? []).filter((x) => x.training_id === r.id).map(shotFromRow);
+      return mine.length ? { penaltyShots: sortShots(mine) } : {};
+    })(),
   };
   if (r.notes !== null && r.notes !== undefined) t.notes = r.notes;
   return t;
@@ -192,6 +214,61 @@ export function playTimeFromRow(r: PlayTimeRow): PlayTime {
   if (r.ready && Object.keys(r.ready).length) p.ready = Object.fromEntries(Object.entries(r.ready).map(([k, v]) => [k, Date.parse(v)]));
   return p;
 }
+
+/** Ligu nastavuje `league_setup` – `at` není v datech, bere se z `updated_at` (migrace 34). */
+export interface LeagueRow {
+  training_id: string;
+  data: Omit<LeagueSetup, 'at'>;
+  updated_at: string;
+}
+
+export interface LineupRow {
+  training_id: string;
+  phase: string;
+  side: LeagueSide;
+  data: Omit<Lineup, 'confirmedAt' | 'by'> | null;
+  confirmed_at: string | null;
+  by: string | null;
+}
+
+export interface ShotRow {
+  training_id: string;
+  leg: number;
+  seq: number;
+  id: string;
+  shooter: string;
+  keeper: string;
+  goal: boolean;
+  at: string;
+}
+
+export function leagueFromRow(r: LeagueRow): LeagueSetup {
+  const { at: _a, ...data } = r.data as LeagueSetup;
+  return { ...data, at: Date.parse(r.updated_at) };
+}
+
+/** Data ligy pro `league_setup` / `league_set_teams`: bez `at` a `penaltyFirst` (ten píše jen los). */
+export function leagueToData(s: LeagueSetup) {
+  const { at: _a, penaltyFirst: _p, ...data } = s;
+  return data;
+}
+
+export function lineupFromRow(r: LineupRow): Lineup {
+  const l: Lineup = { ...(r.data ?? {}) };
+  if (r.confirmed_at) l.confirmedAt = Date.parse(r.confirmed_at);
+  if (r.by) l.by = r.by;
+  return l;
+}
+
+/** Data sestavy pro `save_lineup`: potvrzení a autor jsou ve sloupcích, ne v datech. */
+export function lineupToData(l: Lineup) {
+  const { confirmedAt: _c, by: _b, ...data } = l;
+  return data;
+}
+
+export const shotFromRow = (r: ShotRow): PenaltyShot => ({ id: r.id, leg: r.leg, seq: r.seq, shooter: r.shooter, keeper: r.keeper, goal: r.goal, at: Date.parse(r.at) });
+
+export const sortShots = (shots: PenaltyShot[]): PenaltyShot[] => [...shots].sort((a, b) => a.leg - b.leg || a.seq - b.seq);
 
 export interface EventRow {
   id: string;
@@ -261,6 +338,10 @@ export interface ChangesJson {
   scores: ScoreRow[];
   solo_results: SoloRow[];
   play_times: PlayTimeRow[];
+  /** Simulace ligy (migrace 34); starší odpověď je nemá. */
+  sim_league?: LeagueRow[];
+  sim_lineups?: LineupRow[];
+  penalty_shots?: ShotRow[];
   catalog: CatalogData | null;
   deleted: { tbl: string; key: Record<string, string | number> }[];
 }
@@ -270,7 +351,7 @@ export function loadedFromJson(j: ChangesJson): Loaded {
   if (j.full) {
     const full: AppData = {
       players: j.players.map(playerFromRow),
-      trainings: j.trainings.map((t) => trainingFromRow(t, j.scores, j.solo_results, j.play_times)),
+      trainings: j.trainings.map((t) => trainingFromRow(t, j.scores, j.solo_results, j.play_times, [], { league: j.sim_league, lineups: j.sim_lineups, shots: j.penalty_shots })),
       catalog: j.catalog ?? {},
       cursor: j.cursor,
     };
@@ -285,6 +366,9 @@ export function loadedFromJson(j: ChangesJson): Loaded {
       scores: j.scores.map((r) => ({ trainingId: r.training_id, matchId: r.match_id, score: scoreFromRow(r) })),
       solo: j.solo_results.map((r) => ({ trainingId: r.training_id, playerId: r.player_id, key: soloKey(r.metric, r.round ?? 0), value: r.value, attempts: r.attempts ?? null })),
       playTimes: j.play_times.map((r) => ({ trainingId: r.training_id, itemId: r.item_id, time: playTimeFromRow(r) })),
+      league: (j.sim_league ?? []).map((r) => ({ trainingId: r.training_id, setup: leagueFromRow(r) })),
+      lineups: (j.sim_lineups ?? []).map((r) => ({ trainingId: r.training_id, key: lineupKey(r.phase, r.side), lineup: lineupFromRow(r) })),
+      shots: (j.penalty_shots ?? []).map((r) => ({ trainingId: r.training_id, shot: shotFromRow(r) })),
       ...(j.catalog ? { catalog: j.catalog } : {}),
       deleted: {
         players: del('players').map((k) => String(k.id)),
@@ -292,6 +376,9 @@ export function loadedFromJson(j: ChangesJson): Loaded {
         scores: del('scores').map((k) => ({ trainingId: String(k.training_id), matchId: String(k.match_id) })),
         solo: del('solo_results').map((k) => ({ trainingId: String(k.training_id), playerId: String(k.player_id), key: soloKey(k.metric as SoloMetric, Number(k.round ?? 0)) })),
         playTimes: del('play_times').map((k) => ({ trainingId: String(k.training_id), itemId: String(k.item_id) })),
+        league: del('sim_league').map((k) => String(k.training_id)),
+        lineups: del('sim_lineups').map((k) => ({ trainingId: String(k.training_id), key: lineupKey(String(k.phase), k.side as LeagueSide) })),
+        shots: del('penalty_shots').map((k) => ({ trainingId: String(k.training_id), leg: Number(k.leg), seq: Number(k.seq) })),
       },
     },
   };
