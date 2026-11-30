@@ -119,3 +119,19 @@ describe('useAppState – 2ball +2 (30. 11. 2026)', () => {
     expect(cur(result).scores[two.id]).toEqual({ ga: 7, gb: 3 });
   });
 });
+
+describe('useAppState – 2ball: +1 ze zpožděného telefonu nesníží 7 (30. 11. 2026)', () => {
+  const two = { id: 'sim|5|1|a+bvc+d', block: 'sim' as const, round: 5, table: 1, kind: 'doubles' as const, sideA: ['a', 'b'], sideB: ['c', 'd'], discipline: 'twoBall' as const, bestOf: 3, legTo: 6 };
+  it('druhý telefon dal +2 (7 : 3), tento ještě vidí 5 : 3 a ťukne +1 → v databázi zůstane 7', async () => {
+    const { repo, result } = await boot({ ...t, scores: { [two.id]: { ga: 5, gb: 3 } } });
+    await repo.tapScore('t1', two.id, [
+      { id: 'jiny1', at: 1, field: 'ga', delta: 1, max: 7 },
+      { id: 'jiny2', at: 2, field: 'ga', delta: 1, max: 7 },
+    ]);
+    const spy = vi.spyOn(repo, 'tapScore');
+    act(() => result.current.bumpScore('t1', two, 'ga', 1));
+    await waitFor(() => expect(result.current.saveState).toBe('idle'));
+    expect(spy.mock.calls[0][2][0].max).toBe(7);
+    expect(repo.snapshot().trainings[0].scores[two.id]).toEqual({ ga: 7, gb: 3 });
+  });
+});

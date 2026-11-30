@@ -7,7 +7,7 @@ import { tapDelta, tapDrill } from '../domain/drillTap';
 import { streakLimitSec, streakTap, trainingStreak } from '../domain/streak';
 import type { SoloMetricDef } from '../domain/solo';
 import type { CatalogData } from '../domain/catalog';
-import { bump, bumpLimit, bumpTwo } from '../domain/legState';
+import { bump, bumpTwo, tapMax } from '../domain/legState';
 import { parseSoloKey } from '../domain/solo';
 import type { GameEvent, LeagueSetup, LeagueSide, Lineup, Match, MatchId, PenaltyShot, Player, PlayerId, PlayTime, Score, SoloKey, Training } from '../domain/types';
 import { lineupKey } from '../domain/league';
@@ -618,7 +618,7 @@ export function useAppState(
           kind: 'tapScore',
           trainingId,
           matchId: match.id,
-          taps: [{ id: e.id, at: e.at, field, delta, max: bumpLimit(match, field) }],
+          taps: [{ id: e.id, at: e.at, field, delta, max: tapMax(match, field) }],
           ...(autoStart ? { start: { itemId: item, at: e.at } } : {}),
         });
       },

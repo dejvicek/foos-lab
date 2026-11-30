@@ -1,4 +1,4 @@
-import { bump, bumpLimit, bumpTwo, legOver, MAX_LOSSES, maxLosses, setLosses, tableScore, taxGoal, twoPoints, winnerFor } from './legState';
+import { bump, bumpLimit, bumpTwo, legOver, MAX_LOSSES, maxLosses, setLosses, tableScore, taxGoal, tapMax, twoPoints, winnerFor } from './legState';
 import type { Match } from './types';
 
 const m = (over: Partial<Match> = {}): Match => ({
@@ -114,5 +114,17 @@ describe('2ball: +2 jedním ťuknutím (30. 11. 2026)', () => {
     expect(twoPoints(two())).toBe(true);
     expect(twoPoints(m())).toBe(false);
     expect(bumpTwo(m(), { ga: 1, gb: 1 }, 'ga')).toBeNull();
+  });
+});
+
+describe('strop ťuknutí pro databázi (30. 11. 2026)', () => {
+  it('2ball: i +1 posílá strop o bod výš, aby nesnížil 7 z +2 jiného telefonu; ostatní zápasy a ztráty beze změny', () => {
+    const two = m({ block: 'sim', discipline: 'twoBall', bestOf: 3, legTo: 6 });
+    expect(tapMax(two, 'ga')).toBe(7);
+    expect(tapMax({ ...two, winBy2: true, cap: 10 }, 'gb')).toBe(10);
+    expect(tapMax(two, 'la')).toBe(MAX_LOSSES);
+    expect(tapMax(m(), 'ga')).toBe(bumpLimit(m(), 'ga'));
+    // tlačítko +1 dál končí na konci legu (lokálně 6)
+    expect(bump(two, { ga: 5, gb: 3 }, 'ga', 1)).toEqual({ ga: 6, gb: 3 });
   });
 });

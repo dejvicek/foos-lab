@@ -59,6 +59,14 @@ export function twoLimit(m: Match, field: 'ga' | 'gb'): number {
 }
 
 /**
+ * Strop ťuknutí pro databázi (tap_score). U 2ballu i pro +1 strop o bod výš (30. 11. 2026): telefon, který ještě
+ * nevidí 7 z +2 jiného telefonu, jinak 7 sníží na 6. Lokálně tlačítko +1 končí dál na konci legu (bumpLimit).
+ */
+export function tapMax(m: Match, field: keyof Score): number {
+  return twoPoints(m) && (field === 'ga' || field === 'gb') ? twoLimit(m, field) : bumpLimit(m, field);
+}
+
+/**
  * +2 ve 2ballu: nový stav, kolik gólů přibylo (1–2, u stropu 1) a strop pro databázi (každý gól je jedno
  * ťuknutí se stejným stropem). Null: není 2ball, leg je dohraný, nebo už je na stropu.
  */
