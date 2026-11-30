@@ -304,4 +304,24 @@ describe('simulace ligy (migrace 34)', () => {
     await repo.undoPenalty('t1', 's2');
     expect(repo.snapshot().trainings[0].penaltyShots!.map((s) => s.id)).toEqual(['s1']);
   });
+
+  it('setupLeague: los nezapisuje a čas je z úložiště; saveLineup nevěří klientovu `by`; neznámá fáze projde', async () => {
+    const repo = await fresh();
+    const l = await repo.setupLeague('t1', { ...setup, penaltyFirst: 'guest', at: 5 });
+    expect(l.penaltyFirst).toBeUndefined();
+    expect(l.at).not.toBe(5);
+    const g = await repo.saveLineup('t1', 'x-9', 'guest', { keys: ['d'], by: 'podvod', confirmedAt: 1 }, true);
+    expect(g.by).toBeUndefined();
+    expect(g.confirmedAt).not.toBe(1);
+    await expect(repo.saveLineup('t1', 'x-9', 'home', { keys: ['a'] }, true)).resolves.toBeDefined();
+  });
+
+  it('domácí nezmění volbu po potvrzení hostů', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', { ...setup, length: 'full' });
+    await repo.saveLineup('t1', '5', 'home', { choice: 'twoBall' as never }, false);
+    await repo.saveLineup('t1', '5', 'guest', { picks: {} }, true);
+    await expect(repo.saveLineup('t1', '5', 'home', { choice: 'goalieWar' as never }, false)).rejects.toBeInstanceOf(StorageError);
+    await expect(repo.saveLineup('t1', '5', 'home', { choice: 'twoBall' as never, picks: {} }, true)).resolves.toBeDefined();
+  });
 });

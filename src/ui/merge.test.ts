@@ -1,4 +1,4 @@
-import { applyChanges, mergeRemote, mergeTrainingEcho } from './merge';
+import { applyChanges, mergeRemote, mergeTrainingEcho, pendingKey } from './merge';
 import type { AppData, Changes } from '../storage/repository';
 import type { LockedRound, Training } from '../domain/types';
 
@@ -142,5 +142,54 @@ describe('dorovnání jen o změny (applyChanges)', () => {
   it('řádky tréninku, který zařízení nezná, se zahodí', () => {
     const local: AppData = { players: [], trainings: [t()] };
     expect(applyChanges(local, ch({ scores: [{ trainingId: 'neznamy', matchId: 'm1', score: { ga: 1, gb: 0 } }] }), none)).toEqual(local);
+  });
+});
+
+describe('simulace ligy: čekající zápisy a dorovnání', () => {
+  const setup = { length: 'short' as const, home: ['a'], guest: ['d'], homeCaptain: 'a', guestCaptain: 'd', at: 1 };
+  const shot = (seq: number, id = `s${seq}`) => ({ id, leg: 1, seq, shooter: 'a', keeper: 'd', goal: true, at: seq });
+  const ch = (over: Partial<Changes> = {}): Changes => ({
+    cursor: 'c2', players: [], trainings: [], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [],
+    deleted: { players: [], trainings: [], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [] }, ...over,
+  });
+  const pending = (...keys: string[]) => (k: string) => keys.includes(k);
+
+  it('applyChanges: cizí střela se přijme, i když čeká vlastní zápis střel (#1)', () => {
+    const local: AppData = { players: [], trainings: [t({ penaltyShots: [shot(1)] })], catalog: {} };
+    const out = applyChanges(local, ch({ shots: [{ trainingId: 't1', shot: shot(2, 'cizi') }] }), pending(pendingKey.shots('t1')));
+    expect(out.trainings[0].penaltyShots!.map((s) => s.id)).toEqual(['s1', 'cizi']);
+  });
+
+  it('applyChanges: smazání střely (Zpět) se při čekajícím zápisu střel odloží, jinak platí', () => {
+    const local: AppData = { players: [], trainings: [t({ penaltyShots: [shot(1)] })], catalog: {} };
+    const del = ch({ deleted: { players: [], trainings: [], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [{ trainingId: 't1', leg: 1, seq: 1 }] } });
+    expect(applyChanges(local, del, pending(pendingKey.shots('t1'))).trainings[0].penaltyShots).toHaveLength(1);
+    expect(applyChanges(local, del, none).trainings[0].penaltyShots).toBeUndefined();
+  });
+
+  it('applyChanges: liga a sestavy po klíčích; čekající zápis má přednost', () => {
+    const local: AppData = { players: [], trainings: [t({ league: setup, lineups: { '1-2|home': { keys: ['a'] } } })], catalog: {} };
+    const c = ch({
+      league: [{ trainingId: 't1', setup: { ...setup, homeCaptain: 'x' } }],
+      lineups: [{ trainingId: 't1', key: '1-2|home', lineup: { keys: ['z'] } }, { trainingId: 't1', key: '1-2|guest', lineup: { keys: ['d'] } }],
+    });
+    const out = applyChanges(local, c, pending(pendingKey.lineup('t1', '1-2|home'), pendingKey.league('t1'))).trainings[0];
+    expect(out.league?.homeCaptain).toBe('a');
+    expect(out.lineups).toEqual({ '1-2|home': { keys: ['a'] }, '1-2|guest': { keys: ['d'] } });
+    expect(applyChanges(local, c, none).trainings[0].league?.homeCaptain).toBe('x');
+  });
+
+  it('mergeRemote: čekající liga, sestava a střely zůstanou, ostatní řádky ze serveru; platí i při čekající konfiguraci', () => {
+    const local = t({ league: setup, lineups: { '1-2|home': { keys: ['a'] } }, penaltyShots: [shot(3)] });
+    const remote = t({ league: { ...setup, homeCaptain: 'x' }, lineups: { '1-2|home': { keys: ['z'] }, '1-2|guest': { keys: ['d'] } }, penaltyShots: [shot(1)] });
+    for (const extra of [[], [pendingKey.training('t1')]]) {
+      const out = mergeRemote({ players: [], trainings: [local] }, { players: [], trainings: [remote] }, pending(pendingKey.lineup('t1', '1-2|home'), pendingKey.shots('t1'), ...extra)).trainings[0];
+      expect(out.league?.homeCaptain).toBe('x');
+      expect(out.lineups).toEqual({ '1-2|home': { keys: ['a'] }, '1-2|guest': { keys: ['d'] } });
+      expect(out.penaltyShots!.map((s) => s.seq)).toEqual([1, 3]);
+    }
+    const plain = mergeRemote({ players: [], trainings: [local] }, { players: [], trainings: [remote] }, none).trainings[0];
+    expect(plain.penaltyShots!.map((s) => s.seq)).toEqual([1]);
+    expect(mergeRemote({ players: [], trainings: [local] }, { players: [], trainings: [remote] }, pending(pendingKey.league('t1'))).trainings[0].league?.homeCaptain).toBe('a');
   });
 });

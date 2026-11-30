@@ -16,7 +16,7 @@ import { freshOnly, noOutbox, type Outbox, type Queued } from '../storage/outbox
 import { withoutEvents, type SnapshotStore } from '../storage/snapshot';
 import type { AppData, Repository } from '../storage/repository';
 import { newUuid } from './ids';
-import { applyChanges, mergeRemote, mergeTrainingEcho, pendingKey, withLeague, withLineup, withShot } from './merge';
+import { applyChanges, mergeRemote, mergeTrainingEcho, pendingKey, removeShot, withLeague, withLineup, withShot } from './merge';
 
 export type Status = 'loading' | 'error' | 'ready';
 export type SaveState = 'idle' | 'saving' | 'retrying';
@@ -119,7 +119,7 @@ function withResult(d: AppData, r: Exclude<OpResult, { kind: 'training' }>): App
   return inTraining(d, r.trainingId, (t) => {
     if (r.kind === 'league') return withLeague(t, r.setup);
     if (r.kind === 'lineup') return withLineup(t, r.key, r.lineup);
-    if (r.kind === 'shot') return withShot(t, r.shot, false);
+    if (r.kind === 'shot') return withShot(t, r.shot);
     if (r.kind === 'score') {
       const scores = { ...t.scores };
       if (isEmptyScore(r.score)) delete scores[r.matchId];
@@ -273,6 +273,14 @@ export function useAppState(
         const result = await runOp(repo, op);
         queue.current.splice(0, count);
         persist();
+        if (op.kind === 'tapPenalty' || op.kind === 'undoPenalty') restored.current = true; // po střelách dorovnat (mohly přijít cizí)
+        if (op.kind === 'tapPenalty' && result?.kind === 'shot' && result.shot.id !== op.shot.id) {
+          // Místo už obsadila střela z jiného zařízení: naše ťuknutí se neuložilo – ne potichu.
+          update((d) => withResult(d, result));
+          rejected = true;
+          setSaveError('Střelu se nepodařilo uložit (místo už zapsalo jiné zařízení). Zobrazuji data ze serveru.');
+          continue;
+        }
         if (result?.kind === 'training') {
           // Uložené nastavení má novou verzi: platí pro lokální stav i pro vlastní úpravy, které na ni navazují.
           const { trainingId, version } = result;
@@ -428,8 +436,10 @@ export function useAppState(
         update((d) => inTraining(d, tid, (t) => withLineup(t, key, l)));
       }),
       shot: live((tid, shot, gone) => {
-        if (busy(pendingKey.shots(tid))) return;
-        update((d) => inTraining(d, tid, (t) => withShot(t, shot, gone)));
+        // Příchozí střely se berou vždy (střela jen přibývá); mazání jen bez čekajícího zápisu střel.
+        if (gone) {
+          if (!busy(pendingKey.shots(tid))) update((d) => inTraining(d, tid, (t) => removeShot(t, shot.leg, shot.seq)));
+        } else update((d) => inTraining(d, tid, (t) => withShot(t, shot)));
       }),
       event: live((tid, e) => update((d) => inTraining(d, tid, (t) => withEvent(t, e)))),
       resync: () => {

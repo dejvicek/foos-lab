@@ -1,6 +1,6 @@
 import { isEmptyScore } from '../domain/training';
 import { StorageError } from './errors';
-import { canConfirm, penaltyStatus } from '../domain/lineup';
+import { penaltyStatus } from '../domain/lineup';
 import { lineupKey } from '../domain/league';
 import { lastShot } from '../domain/penalty';
 import type { GameEvent, LeagueSetup, Lineup, PenaltyShot, PlayTime, Score, Training } from '../domain/types';
@@ -281,7 +281,11 @@ export function memoryRepository(
     setupLeague: (trainingId, s) =>
       write(() => {
         const t = trainingOr(trainingId);
-        if (!t.league) t.league = copy(s); // první zápis vyhrává
+        if (!t.league) {
+          // První zápis vyhrává; los píše jen setPenaltyFirst, čas je z úložiště (jako updated_at v databázi).
+          const { penaltyFirst: _p, ...rest } = copy(s);
+          t.league = { ...rest, at: Date.now() };
+        }
       }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
     setLeagueTeams: (trainingId, s) =>
       write(() => {
@@ -309,9 +313,18 @@ export function memoryRepository(
           if (data(cur) !== data(l)) throw denied('sestava je potvrzená');
           return;
         }
-        if (confirm && !canConfirm(t.league, t.lineups ?? {}, phaseId, side)) throw denied('sestavu zatím nejde potvrdit');
-        const { confirmedAt: _c, ...rest } = copy(l);
-        t.lineups = { ...t.lineups, [key]: confirm ? { ...rest, confirmedAt: Date.now() } : (({ by: _b, ...d }) => d)(rest) };
+        // Pravidla jako save_lineup: fáze volby poznává databáze podle id; pořadí fází se nehlídá.
+        const choicePhase = ['3-4', '4', '5'].includes(phaseId);
+        if (phaseId !== 'pen') {
+          const guest = t.lineups?.[lineupKey(phaseId, 'guest')];
+          const home = t.lineups?.[lineupKey(phaseId, 'home')];
+          if (confirm && side === 'home' && guest?.confirmedAt == null) throw denied('domácí nepotvrdí před hosty');
+          if (confirm && side === 'guest' && choicePhase && !home?.choice) throw denied('domácí ještě nezvolili disciplínu');
+          if (side === 'home' && choicePhase && guest?.confirmedAt != null && (home?.choice ?? undefined) !== l.choice) throw denied('volbu už nejde změnit, hosté potvrdili');
+        }
+        // Potvrzení a autora píše úložiště; klient je neurčuje (paměť neví, kdo píše).
+        const { confirmedAt: _c, by: _b, ...rest } = copy(l);
+        t.lineups = { ...t.lineups, [key]: confirm ? { ...rest, confirmedAt: Date.now() } : rest };
       }).then((): Lineup => copy(training(trainingId)!.lineups![lineupKey(phaseId, side)])),
     tapPenalty: (trainingId, shot) =>
       write(() => {
