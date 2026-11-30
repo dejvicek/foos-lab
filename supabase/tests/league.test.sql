@@ -83,11 +83,11 @@ select t.eq('domácí potvrdí se stejnou volbou', (select r.data ->> 'choice' f
 select t.eq('pořadí na penalty potvrdí domácí nezávisle na hostech',
   (select r.confirmed_at is not null from public.save_lineup(:T, 'pen', 'home', '{"order": ["10000000-0000-0000-0000-000000000005"]}', true) r), true);
 select t.fails('ťukat nejde před potvrzením obou pořadí', $q$select public.tap_penalty('20000000-0000-0000-0000-000000000001',
-  'b0000000-0000-0000-0000-000000000001', 1, 1, '10000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000004', true, now())$q$, '42501');
+  'b0000000-0000-0000-0000-000000000001', 1, 0, '10000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000004', true, now())$q$, '42501');
 select t.as_player(:B);
 select public.save_lineup(:T, 'pen', 'guest', '{"order": ["10000000-0000-0000-0000-000000000004"]}', true);
 select t.fails('ťukat nejde bez losu, kdo začíná', $q$select public.tap_penalty('20000000-0000-0000-0000-000000000001',
-  'b0000000-0000-0000-0000-000000000001', 1, 1, '10000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000004', true, now())$q$, '42501');
+  'b0000000-0000-0000-0000-000000000001', 1, 0, '10000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000004', true, now())$q$, '42501');
 
 select t.as_player(:Y);
 select t.fails('hráč mimo pořadí a kapitány los nezapíše', $q$select public.league_penalty_first('20000000-0000-0000-0000-000000000001', 'home')$q$, '42501');
@@ -98,17 +98,21 @@ select t.as_player(:A);
 select t.eq('los se zapíše jen poprvé', (select r.data ->> 'penaltyFirst' from public.league_penalty_first(:T, 'home') r), 'guest');
 
 select t.as_player(:X);
-select t.eq('střelec ťukne', (select r.goal from public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000001', 1, 1, :X, :B, true, '2026-11-30T10:00:00Z') r), true);
+select t.eq('střelec ťukne', (select r.goal from public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000001', 1, 0, :X, :B, true, '2026-11-30T10:00:00Z') r), true);
 select t.eq('stejné místo s jiným ID vrátí uloženou střelu',
-  (select r.id from public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000002', 1, 1, :X, :B, false, now()) r), 'b0000000-0000-0000-0000-000000000001'::uuid);
-select public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000001', 1, 1, :X, :B, true, '2026-11-30T10:00:00Z');
+  (select r.id from public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000002', 1, 0, :X, :B, false, now()) r), 'b0000000-0000-0000-0000-000000000001'::uuid);
+select public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000001', 1, 0, :X, :B, true, '2026-11-30T10:00:00Z');
+select t.fails('záporné seq neprojde', $q$select public.tap_penalty('20000000-0000-0000-0000-000000000001',
+  'b0000000-0000-0000-0000-000000000008', 1, -1, '10000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000004', true, now())$q$, '22023');
+select t.fails('leg 0 neprojde', $q$select public.tap_penalty('20000000-0000-0000-0000-000000000001',
+  'b0000000-0000-0000-0000-000000000008', 0, 0, '10000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000004', true, now())$q$, '22023');
 select t.eq('na místě je jedna střela', (select count(*) from public.penalty_shots where training_id = :T), 1::bigint);
 select t.as_player(:Y);
 select t.fails('hráč mimo pořadí neťuká', $q$select public.tap_penalty('20000000-0000-0000-0000-000000000001',
-  'b0000000-0000-0000-0000-000000000009', 1, 2, '10000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000005', true, now())$q$, '42501');
+  'b0000000-0000-0000-0000-000000000009', 1, 1, '10000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000005', true, now())$q$, '42501');
 select t.as_player(:B);
-select public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000003', 1, 2, :B, :X, false, now());
-select t.eq('čas z budoucnosti se ořízne', (select at <= now() from public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000004', 2, 1, :X, :B, true, now() + interval '1 hour')), true);
+select public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000003', 1, 1, :B, :X, false, now());
+select t.eq('čas z budoucnosti se ořízne', (select at <= now() from public.tap_penalty(:T, 'b0000000-0000-0000-0000-000000000004', 2, 0, :X, :B, true, now() + interval '1 hour')), true);
 
 select public.undo_penalty(:T, 'b0000000-0000-0000-0000-000000000003');
 select t.eq('zpět jiné než poslední střely nic nesmaže', (select count(*) from public.penalty_shots where training_id = :T), 3::bigint);
@@ -125,7 +129,7 @@ select t.eq('changes_since: liga', (select jsonb_array_length(j -> 'sim_league')
 select t.eq('changes_since: sestavy', (select jsonb_array_length(j -> 'sim_lineups') from full_load), 6);
 select t.eq('changes_since: penalty', (select jsonb_array_length(j -> 'penalty_shots') from full_load), 2);
 select t.eq('smazaná střela je v deleted_rows', (select key from public.deleted_rows where tbl = 'penalty_shots'),
-  jsonb_build_object('training_id', :T, 'leg', 2, 'seq', 1));
+  jsonb_build_object('training_id', :T, 'leg', 2, 'seq', 0));
 reset role;
 select t.eq('tabulky v živém odběru', (select count(*) from pg_publication_tables
   where pubname = 'supabase_realtime' and tablename in ('sim_league', 'sim_lineups', 'penalty_shots')), 3::bigint);

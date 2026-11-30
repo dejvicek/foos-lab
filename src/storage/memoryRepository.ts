@@ -331,6 +331,8 @@ export function memoryRepository(
         const t = trainingOr(trainingId);
         if (!t.league?.penaltyFirst) throw denied('není los rozstřelu');
         if (penaltyStatus(t.lineups ?? {}) !== 'confirmed') throw denied('pořadí rozstřelu není potvrzené');
+        // Jako tap_penalty: leg od 1, seq od 0 (první střela legu = 0, penalty.ts).
+        if (!Number.isInteger(shot.leg) || shot.leg < 1 || !Number.isInteger(shot.seq) || shot.seq < 0) throw denied('neplatná střela');
         const shots = t.penaltyShots ?? [];
         if (shots.some((x) => x.id === shot.id || (x.leg === shot.leg && x.seq === shot.seq))) return; // už zapsáno
         t.penaltyShots = [...shots, copy(shot)].sort((a, b) => a.leg - b.leg || a.seq - b.seq);

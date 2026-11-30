@@ -3,7 +3,7 @@
 --    updated_at; čas z telefonu se neukládá) – {length, home[], guest[], homeCaptain, guestCaptain, penaltyFirst?}.
 --  - sim_lineups: sestava strany ve fázi (phase = ID fáze, 'pen' = pořadí na penalty; side home / guest).
 --    data = Lineup bez confirmedAt a by ({keys?, picks?, choice?, order?}); kdo a kdy potvrdil jsou sloupce.
---  - penalty_shots: střela penalt; místo (leg, seq) a ID ze zařízení jsou jedinečné.
+--  - penalty_shots: střela penalt; místo (leg, seq) a ID ze zařízení jsou jedinečné; leg od 1, seq od 0 (penalty.ts).
 -- Zapisuje se jen přes funkce níže (každá jde bezpečně opakovat), čte každý přihlášený jako play_times.
 --  - league_setup: první zápis platí, další vrátí uložený řádek (smí přítomný, zakladatel, admin).
 --  - league_set_teams: přeskládání týmů – zakladatel / admin, jen dokud není žádná sestava potvrzená.
@@ -37,7 +37,7 @@ create table if not exists public.sim_lineups (
 create table if not exists public.penalty_shots (
   training_id uuid not null references public.trainings (id) on delete cascade,
   leg int not null check (leg >= 1),
-  seq int not null check (seq >= 1),
+  seq int not null check (seq >= 0),
   id uuid not null unique,
   shooter uuid not null,
   keeper uuid not null,
@@ -216,7 +216,7 @@ begin
           where training_id = p_training and phase = 'pen' and confirmed_at is not null) < 2 then
     raise exception 'Penalty začnou po potvrzení obou pořadí a losu' using errcode = '42501';
   end if;
-  if p_leg is null or p_leg < 1 or p_seq is null or p_seq < 1 or p_id is null
+  if p_leg is null or p_leg < 1 or p_seq is null or p_seq < 0 or p_id is null
      or p_shooter is null or p_keeper is null or p_goal is null then
     raise exception 'Neplatná střela' using errcode = '22023';
   end if;

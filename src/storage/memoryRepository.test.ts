@@ -290,6 +290,18 @@ describe('simulace ligy (migrace 34)', () => {
     expect(repo.snapshot().trainings[0].penaltyShots!.map((s) => s.seq)).toEqual([1, 2]);
   });
 
+  it('tapPenalty: první střela legu má seq 0 (jako doména a databáze), záporné seq ani leg 0 neprojdou', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    await repo.setPenaltyFirst('t1', 'home');
+    await repo.saveLineup('t1', 'pen', 'home', { order: ['a'] }, true);
+    await repo.saveLineup('t1', 'pen', 'guest', { order: ['d'] }, true);
+    await repo.tapPenalty('t1', shot(0, 's0'));
+    await expect(repo.tapPenalty('t1', shot(-1, 'sx'))).rejects.toMatchObject({ permanent: true });
+    await expect(repo.tapPenalty('t1', { ...shot(2, 'sy'), leg: 0 })).rejects.toMatchObject({ permanent: true });
+    expect(repo.snapshot().trainings[0].penaltyShots!.map((s) => s.seq)).toEqual([0]);
+  });
+
   it('undoPenalty smaže jen poslední střelu', async () => {
     const repo = await fresh();
     await repo.setupLeague('t1', setup);
