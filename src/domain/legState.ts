@@ -80,6 +80,22 @@ export function bumpTwo(m: Match, s: Score, field: 'ga' | 'gb'): { score: Score;
 }
 
 /**
+ * 2ball – zápis čísla na notebooku (30. 11. 2026): je stav možný? Nad legTo (7) se dá dostat jen přes +2,
+ * tedy z rozehraného legu o 2 góly níž (5 → 7 proti nejvýš 5); 7 : 6 ani 7 proti 6+ nejde. Strop = twoLimit.
+ * Rozhodující leg o 2 a ostatní zápasy beze změny (true).
+ */
+export function twoScoreOk(m: Match, s: Score): boolean {
+  if (!twoPoints(m) || byTwo(m)) return true;
+  return (['ga', 'gb'] as const).every((f) => {
+    const v = s[f];
+    if (v == null) return true;
+    if (v > twoLimit(m, f)) return false;
+    if (tableScore(m, { [f]: v })[f === 'ga' ? 0 : 1] <= legTarget(m)) return true;
+    return !legOver(m, { ...s, [f]: v - 2 }).over;
+  });
+}
+
+/**
  * Přičte/odečte ťuknutím; nejde pod 0 ani přes strop. Druhé pole dvojice (góly / ztráty)
  * dostane 0, aby se leg 6:0 počítal jako zapsaný (souhrn bere jen legy s oběma góly).
  */

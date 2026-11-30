@@ -1,4 +1,4 @@
-import { bump, bumpLimit, bumpTwo, legOver, MAX_LOSSES, maxLosses, setLosses, tableScore, taxGoal, tapMax, twoPoints, winnerFor } from './legState';
+import { bump, bumpLimit, bumpTwo, legOver, MAX_LOSSES, maxLosses, setLosses, tableScore, taxGoal, tapMax, twoPoints, twoScoreOk, winnerFor } from './legState';
 import type { Match } from './types';
 
 const m = (over: Partial<Match> = {}): Match => ({
@@ -114,6 +114,30 @@ describe('2ball: +2 jedním ťuknutím (30. 11. 2026)', () => {
     expect(twoPoints(two())).toBe(true);
     expect(twoPoints(m())).toBe(false);
     expect(bumpTwo(m(), { ga: 1, gb: 1 }, 'ga')).toBeNull();
+  });
+});
+
+describe('2ball: zápis čísla na notebooku – jen možné stavy (30. 11. 2026)', () => {
+  const two = (over: Partial<Match> = {}) => m({ block: 'sim', discipline: 'twoBall', bestOf: 3, legTo: 6, ...over });
+  it('nerozhodující leg: 7 jen proti nejvýš 5 (+2 z 5 na 7), nikdy 7 : 6 ani 7 : 7', () => {
+    expect(twoScoreOk(two(), { ga: 7, gb: 5 })).toBe(true);
+    expect(twoScoreOk(two(), { ga: 7, gb: 0 })).toBe(true);
+    expect(twoScoreOk(two(), { ga: 7 })).toBe(true);
+    expect(twoScoreOk(two(), { ga: 3, gb: 7 })).toBe(true);
+    expect(twoScoreOk(two(), { ga: 7, gb: 6 })).toBe(false);
+    expect(twoScoreOk(two(), { ga: 6, gb: 7 })).toBe(false);
+    expect(twoScoreOk(two(), { ga: 7, gb: 7 })).toBe(false);
+    expect(twoScoreOk(two(), { ga: 8, gb: 2 })).toBe(false);
+    expect(twoScoreOk(two(), { ga: 6, gb: 4 })).toBe(true);
+  });
+  it('rozhodující leg o 2 se stropem: dál podle stávajících pravidel (8 : 6, 10 : 9)', () => {
+    const last = two({ winBy2: true, cap: 10 });
+    expect(twoScoreOk(last, { ga: 8, gb: 6 })).toBe(true);
+    expect(twoScoreOk(last, { ga: 10, gb: 9 })).toBe(true);
+    expect(twoScoreOk(last, { ga: 7, gb: 6 })).toBe(true);
+  });
+  it('jiné zápasy beze změny', () => {
+    expect(twoScoreOk(m(), { ga: 6, gb: 5 })).toBe(true);
   });
 });
 

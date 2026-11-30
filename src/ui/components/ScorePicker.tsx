@@ -1,4 +1,4 @@
-import { bumpTwo, LEG_CAP, legCap, legTarget, MAX_LOSSES, maxLosses, setLosses, setScores, twoPoints, winnerFor } from '../../domain/legState';
+import { bumpTwo, LEG_CAP, legCap, legTarget, MAX_LOSSES, maxLosses, setLosses, setScores, twoPoints, twoScoreOk, winnerFor } from '../../domain/legState';
 import type { Match, PlayerId, Score } from '../../domain/types';
 
 interface Props {
@@ -80,7 +80,8 @@ export function ScorePicker({ label, match: m, score, names, disabled, onChange 
             className="pick-chip"
             aria-label={`${label}: góly ${WORD[side]} ${v}`}
             aria-pressed={cur === v}
-            disabled={disabled || v < start(side)}
+            // 2ball: 7 jen +2 z 5, tedy proti nejvýš 5 (ne 7 : 6).
+            disabled={disabled || v < start(side) || (two && !twoScoreOk(m, { ...s, [goalKey(side)]: v - start(side) }))}
             onClick={() => pick(side, v)}
           >
             {v}
