@@ -124,6 +124,63 @@ describe('LeagueLineup – zápis kapitána', () => {
   });
 });
 
+describe('LeagueLineup – organizátor / admin píše za kapitána (30. 11. 2026)', () => {
+  const org = 'org';
+  it('za hosty: „Zápis za hosty (kapitán Vávra)“ místo „Tvůj zápis“; kapitán má dál „Tvůj zápis“', () => {
+    const { unmount } = render(<LeagueLineup training={training()} setup={setup} side="guest" phase={phase12} names={names} actions={actions()} viewerId={org} />);
+    expect(screen.getByText('Zápis za hosty (kapitán Vávra) · hosté píšou první')).toBeInTheDocument();
+    expect(screen.queryByText(/Tvůj zápis/)).toBeNull();
+    unmount();
+    render(<LeagueLineup training={training()} setup={setup} side="guest" phase={phase12} names={names} actions={actions()} viewerId={second[0]} />);
+    expect(screen.getByText('Tvůj zápis · hosté píšou první')).toBeInTheDocument();
+  });
+
+  it('za domácí po hostech: „Zápis za domácí (kapitán Hanžlík) · hosté potvrdili“, ne „teď ty“', () => {
+    const t = training({ lineups: { [lineupKey('1-2', 'guest')]: conf({ keys: second.slice(0, 4) }) } });
+    render(<LeagueLineup training={t} setup={setup} side="home" phase={phase12} names={names} actions={actions()} viewerId={org} />);
+    expect(screen.getByText('Zápis za domácí (kapitán Hanžlík) · hosté potvrdili')).toBeInTheDocument();
+    expect(screen.queryByText(/teď ty/)).toBeNull();
+  });
+
+  it('volba disciplíny za domácí: „volba za domácí (kapitán Hanžlík)“, ne „ty volíš“', () => {
+    const lineups = { [lineupKey('1-2', 'guest')]: conf({ keys: second.slice(0, 4) }), [lineupKey('1-2', 'home')]: conf({ keys: first.slice(0, 4) }) };
+    render(<LeagueLineup training={training({ lineups })} setup={setup} side="home" phase={phase34} names={names} actions={actions()} viewerId={org} />);
+    expect(screen.getByText('Zápas 4 · volba za domácí (kapitán Hanžlík), hosté pak píšou')).toBeInTheDocument();
+    expect(screen.queryByText(/ty volíš/)).toBeNull();
+  });
+
+  it('potvrzená sestava: „Sestava hostů“ místo „Tvoje sestava“; kapitán „Tvoje sestava“', () => {
+    const t = training({ lineups: { [lineupKey('1-2', 'guest')]: conf({ keys: second.slice(0, 4) }) } });
+    const { unmount } = render(<LeagueLineup training={t} setup={setup} side="guest" phase={phase12} names={names} actions={actions()} viewerId={org} />);
+    expect(screen.getByRole('region', { name: 'Sestava hostů' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Tvoje sestava' })).toBeNull();
+    unmount();
+    render(<LeagueLineup training={t} setup={setup} side="guest" phase={phase12} names={names} actions={actions()} viewerId={second[0]} />);
+    expect(screen.getByRole('region', { name: 'Tvoje sestava' })).toBeInTheDocument();
+  });
+
+  it('Moje hry: admin, který hraje za hosty a není kapitán, má proužek „● Zápis za hosty (kapitán Vávra)“', () => {
+    const me = second[3];
+    render(
+      <MyTable
+        schedule={buildSchedule(training())}
+        training={training()}
+        names={names}
+        playerId={me}
+        since={null}
+        onScore={() => {}}
+        onSolo={() => {}}
+        canMatch={() => false}
+        canSolo={() => false}
+        viewer={{ playerId: me, isAdmin: true }}
+        league={actions()}
+      />,
+    );
+    expect(screen.getByText('● Zápis za hosty (kapitán Vávra)')).toBeInTheDocument();
+    expect(screen.queryByText(/Tvůj zápis/)).toBeNull();
+  });
+});
+
 describe('LeagueStatus – ostatní hráči', () => {
   it('„Píše se zápis“ a kdo už potvrdil', () => {
     const t = training({ lineups: { [lineupKey('1-2', 'guest')]: conf({ keys: second.slice(0, 4) }) } });

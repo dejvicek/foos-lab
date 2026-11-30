@@ -197,7 +197,7 @@ export function LeaguePanel({ training: t, schedule, names, viewer, actions }: P
             </div>
           )}
           {manage && writeSide && (
-            <LeagueLineup key={`${cur.id}|${writeSide}`} training={t} setup={setup} side={writeSide} phase={cur} names={names} actions={actions} />
+            <LeagueLineup key={`${cur.id}|${writeSide}`} training={t} setup={setup} side={writeSide} phase={cur} names={names} actions={actions} viewerId={viewer.playerId} />
           )}
         </div>
       )}

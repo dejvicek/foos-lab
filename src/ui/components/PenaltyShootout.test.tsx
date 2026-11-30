@@ -57,6 +57,20 @@ describe('PenaltyShootout', () => {
     for (const p of guestOrder) expect(screen.queryByText(new RegExp(names[p]))).toBeNull();
   });
 
+  it('organizátor / admin píše za kapitána: „Pořadí střelců hostů“, po potvrzení ne „Tvoje pořadí“', () => {
+    const admin = { playerId: 'org', isAdmin: true };
+    const { unmount } = render(<PenaltyShootout training={training()} setup={setup} side="guest" viewer={admin} names={names} actions={actions()} />);
+    expect(screen.getByText('Pořadí střelců hostů')).toBeInTheDocument();
+    unmount();
+    const t = training({ lineups: { [lineupKey('pen', 'guest')]: conf({ order: guestOrder }) } });
+    const r = render(<PenaltyShootout training={t} setup={setup} side="guest" viewer={admin} names={names} actions={actions()} />);
+    expect(screen.getByRole('list', { name: 'Pořadí střelců hostů' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Tvoje pořadí' })).toBeNull();
+    r.unmount();
+    render(<PenaltyShootout training={t} setup={setup} side="guest" viewer={{ playerId: second[0], isAdmin: false }} names={names} actions={actions()} />);
+    expect(screen.getByRole('list', { name: 'Tvoje pořadí' })).toBeInTheDocument();
+  });
+
   it('potvrzení pořadí uloží sestavu penalt', async () => {
     const user = userEvent.setup();
     const a = actions();

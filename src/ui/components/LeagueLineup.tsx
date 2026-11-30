@@ -15,9 +15,20 @@ export interface LeagueActions {
 export const SIDE_NAME: Record<LeagueSide, string> = { home: 'Domácí', guest: 'Hosté' };
 /** „vyhráli domácí“, „začínají hosté“. */
 export const SIDE_WORD: Record<LeagueSide, string> = { home: 'domácí', guest: 'hosté' };
-/** „Čeká se na zápis domácích / hostů“. */
-const SIDE_OF: Record<LeagueSide, string> = { home: 'domácích', guest: 'hostů' };
+/** „Čeká se na zápis domácích / hostů“, „Sestava hostů“. */
+export const SIDE_OF: Record<LeagueSide, string> = { home: 'domácích', guest: 'hostů' };
 export const otherSide = (s: LeagueSide): LeagueSide => (s === 'home' ? 'guest' : 'home');
+
+const captainOf = (s: Pick<LeagueSetup, 'homeCaptain' | 'guestCaptain'>, side: LeagueSide): PlayerId => (side === 'home' ? s.homeCaptain : s.guestCaptain);
+/**
+ * Píše přihlášený za stranu, jejíž není kapitán (organizátor / admin za kapitána, 30. 11. 2026)? Bez známého
+ * přihlášeného (undefined) se počítá s kapitánem – dosavadní texty.
+ */
+export const actsFor = (s: Pick<LeagueSetup, 'homeCaptain' | 'guestCaptain'>, side: LeagueSide, viewerId: PlayerId | null | undefined): boolean =>
+  viewerId !== undefined && viewerId !== captainOf(s, side);
+/** „Zápis za hosty (kapitán Vávra)“. */
+export const writeForText = (s: Pick<LeagueSetup, 'homeCaptain' | 'guestCaptain'>, side: LeagueSide, names: Record<PlayerId, string>): string =>
+  `Zápis za ${side === 'home' ? 'domácí' : 'hosty'} (kapitán ${names[captainOf(s, side)] ?? '?'})`;
 
 /** Volba disciplíny ve fázi (návrh simulace ligy): název a krátký popis dlaždice. */
 const CHOICE: Partial<Record<DisciplineId, { name: string; what: string }>> = {
@@ -131,13 +142,16 @@ interface Props {
   phase: LeaguePhase;
   names: Record<PlayerId, string>;
   actions: LeagueActions;
+  /** Přihlášený hráč: když není kapitánem strany (organizátor, admin), texty říkají, za koho píše. */
+  viewerId?: PlayerId | null;
 }
 
 /**
  * Zápis sestavy jedné fáze simulace ligy (návrh „Zápis jedné fáze v Moje hry“): domácí volí disciplínu → hosté píšou
  * první → domácí vidí potvrzené hosty a píšou. Soupeřův nepotvrzený zápis se nikdy nezobrazí (naslepo jen v UI).
  */
-export function LeagueLineup({ training, setup, side, phase, names, actions }: Props) {
+export function LeagueLineup({ training, setup, side, phase, names, actions, viewerId }: Props) {
+  const acting = actsFor(setup, side, viewerId);
   const lineups = training.lineups ?? {};
   const status = phaseStatus(phase, lineups);
   const own = lineups[lineupKey(phase.id, side)];
@@ -164,7 +178,7 @@ export function LeagueLineup({ training, setup, side, phase, names, actions }: P
         {kicker}
         <p className="lg-big">✓ Zápis potvrzený</p>
         {status === 'confirmed' && confirmed(opp) && <LockedLineup phase={phase} side={otherSide(side)} l={opp!} choice={choice} names={names} label={`Sestava ${SIDE_OF[otherSide(side)]}`} />}
-        <LockedLineup phase={phase} side={side} l={own!} choice={choice} names={names} label="Tvoje sestava" />
+        <LockedLineup phase={phase} side={side} l={own!} choice={choice} names={names} label={acting ? `Sestava ${SIDE_OF[side]}` : 'Tvoje sestava'} />
         <p className="lg-state">{status === 'confirmed' ? 'Fáze může začít.' : `Čeká se na zápis ${SIDE_OF[otherSide(side)]}`}</p>
       </div>
     );
@@ -181,7 +195,9 @@ export function LeagueLineup({ training, setup, side, phase, names, actions }: P
     const others = phase.matches.filter((m) => m !== choiceDef);
     return (
       <div className="league-card" role="region" aria-label="Volba disciplíny">
-        <p className="lg-kicker">Zápas {choiceDef.no} · ty volíš, hosté pak píšou</p>
+        <p className="lg-kicker">
+          Zápas {choiceDef.no} · {acting ? `volba za domácí (kapitán ${names[setup.homeCaptain] ?? '?'})` : 'ty volíš'}, hosté pak píšou
+        </p>
         <p className="lg-big">
           Co se bude hrát {choiceDef.no === 4 ? 've' : 'v'} {choiceDef.no}. zápase?
         </p>
@@ -252,7 +268,13 @@ export function LeagueLineup({ training, setup, side, phase, names, actions }: P
 
   return (
     <div className="league-card" role="region" aria-label="Zápis sestavy">
-      <p className="lg-kicker">{side === 'guest' ? 'Tvůj zápis · hosté píšou první' : 'Hosté potvrdili · teď ty'}</p>
+      <p className="lg-kicker">
+        {acting
+          ? `${writeForText(setup, side, names)} · ${side === 'guest' ? 'hosté píšou první' : 'hosté potvrdili'}`
+          : side === 'guest'
+            ? 'Tvůj zápis · hosté píšou první'
+            : 'Hosté potvrdili · teď ty'}
+      </p>
       {side === 'home' && <LockedLineup phase={phase} side="guest" l={opp!} choice={choice} names={names} label="Sestava hostů" />}
       {keyIdx.length > 0 && (
         <div className="lg-slots">

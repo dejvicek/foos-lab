@@ -13,7 +13,7 @@ import type { LeagueSide, Match, MatchId, PlayerId, Schedule, Score, SoloKey, Tr
 import { keysPerTeam, leaguePhases, lineupKey, reconcileSetup } from '../../domain/league';
 import { currentPhase, phaseStatus } from '../../domain/lineup';
 import { leagueSheet } from '../../domain/leagueSheet';
-import { LeagueLineup, LeagueStatus, type LeagueActions } from './LeagueLineup';
+import { LeagueLineup, LeagueStatus, actsFor, writeForText, type LeagueActions } from './LeagueLineup';
 import { PenaltyShootout } from './PenaltyShootout';
 import { BlockEntry, GameProgress, hasRoundHelp, RoundHelp, type TapEntry, type TapSolo } from './BlockEntry';
 import { ReadyMirror, type ReadySlot } from './ScoreMirror';
@@ -100,6 +100,9 @@ export function MyTable(props: Props) {
   const phases = setup ? leaguePhases(setup.length, keysPerTeam(setup)) : [];
   const mySide: LeagueSide | null = setup ? (setup.home.includes(playerId) ? 'home' : setup.guest.includes(playerId) ? 'guest' : null) : null;
   const writeSide = mySide && canWriteLineup(viewer, training, mySide) ? mySide : null;
+  // Organizátor / admin, který hraje a není kapitán, píše za kapitána své strany (30. 11. 2026).
+  const actingFor = !!setup && !!writeSide && actsFor(setup, writeSide, playerId);
+  const writeLabel = actingFor ? writeForText(setup!, writeSide!, names) : 'Tvůj zápis';
   const phaseOf = (row: Assignment['row']) =>
     setup && row.league && row.league.status !== 'confirmed' && row.league.status !== 'pending' ? (phases.find((p) => p.id === row.league!.phaseId) ?? null) : null;
   const curPhase = setup ? currentPhase(setup, training.lineups ?? {}) : null;
@@ -252,7 +255,7 @@ export function MyTable(props: Props) {
     if (lineupPhase)
       return myTurn(a.row) ? (
         <div className="c-state live turn" role="status">
-          <span>● Tvůj zápis</span>
+          <span>● {writeLabel}</span>
         </div>
       ) : (
         <div className="c-state wait" role="status">
@@ -381,7 +384,7 @@ export function MyTable(props: Props) {
           {head}
           {turn ? (
             <div className="c-state live" role="status">
-              <span>● Tvůj zápis sestavy</span>
+              <span>● {actingFor ? writeLabel : 'Tvůj zápis sestavy'}</span>
               <button type="button" className="c-go" onClick={() => go(nextIdx)} aria-label={`Otevřít zápis: ${nx.row.label}`}>
                 Otevřít <span aria-hidden="true">›</span>
               </button>
@@ -472,7 +475,7 @@ export function MyTable(props: Props) {
       return (
         <div className="my-zone">
           {writeSide && props.league ? (
-            <LeagueLineup key={`${lineupPhase.id}|${writeSide}`} training={training} setup={setup!} side={writeSide} phase={lineupPhase} names={names} actions={props.league} />
+            <LeagueLineup key={`${lineupPhase.id}|${writeSide}`} training={training} setup={setup!} side={writeSide} phase={lineupPhase} names={names} actions={props.league} viewerId={playerId} />
           ) : (
             <LeagueStatus training={training} setup={setup!} phase={lineupPhase} names={names} />
           )}

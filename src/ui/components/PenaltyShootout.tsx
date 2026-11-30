@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Avatars } from './Avatar';
-import { PlayerSelect, SIDE_NAME, SIDE_WORD, lineupErrorText, otherSide, type LeagueActions } from './LeagueLineup';
+import { PlayerSelect, SIDE_NAME, SIDE_OF, SIDE_WORD, actsFor, lineupErrorText, otherSide, type LeagueActions } from './LeagueLineup';
 import { PENALTY_PHASE, lineupKey, penaltyShooters } from '../../domain/league';
 import { penaltyStatus, validateLineup } from '../../domain/lineup';
 import { lastShot, penaltyState } from '../../domain/penalty';
@@ -34,6 +34,9 @@ export function PenaltyShootout({ training, setup, side, viewer, names, actions,
   const canTap = canTapPenalty(viewer, training);
   const first = setup.penaltyFirst ?? training.league?.penaltyFirst;
   const nm = (p: PlayerId) => names[p] ?? '?';
+  // Organizátor / admin píše za kapitána: „Pořadí střelců hostů“ místo „Tvoje pořadí“ (30. 11. 2026).
+  const acting = !!side && actsFor(setup, side, viewer.playerId);
+  const orderTitle = side && acting ? `Pořadí střelců ${SIDE_OF[side]}` : 'Pořadí střelců';
 
   // Los: první zařízení s právem ťukat, které penalty ukáže, hodí mincí jednou (platí první zápis v databázi).
   const tossed = useRef(false);
@@ -69,7 +72,7 @@ export function PenaltyShootout({ training, setup, side, viewer, names, actions,
       return (
         <div className="league-card" role="region" aria-label="Penalty">
           {kicker}
-          <p className="lg-big">Pořadí střelců</p>
+          <p className="lg-big">{orderTitle}</p>
           <div className="lg-slots">
             {order.map((p, i) => (
               <div key={i} className="lg-slot">
@@ -102,7 +105,7 @@ export function PenaltyShootout({ training, setup, side, viewer, names, actions,
         {kicker}
         <p className="lg-big">Pořadí střelců</p>
         {side && own?.order && (
-          <ol className="lg-pairs" aria-label="Tvoje pořadí">
+          <ol className="lg-pairs" aria-label={acting ? orderTitle : 'Tvoje pořadí'}>
             {own.order.map((p, i) => (
               <li key={p}>
                 {i + 1}. <b>{nm(p)}</b>
