@@ -1,6 +1,7 @@
 import { readyKeyOf, TRAINING_ITEM, type ItemState, type QueueEntry } from '../domain/queue';
 import { isClub } from '../domain/practice';
-import { canBuildSchedule } from '../domain/schedule';
+import { buildSchedule, canBuildSchedule } from '../domain/schedule';
+import { leagueSheet } from '../domain/leagueSheet';
 import type { PlayerId, Training } from '../domain/types';
 import { trainingQueue } from './queue';
 
@@ -28,6 +29,19 @@ function startedAt(t: Training): number | null {
 }
 
 /**
+ * Dohráno: všechna utkání skončila a simulace ligy nečeká na zápis sestav ani na penalty (30. 11. 2026) –
+ * fáze bez potvrzených sestav ještě nemá utkání. Ukončený trénink (organizátor) je dohraný vždy.
+ */
+function finished(t: Training, queue: QueueEntry[], states: Map<string, ItemState>): boolean {
+  if (t.playTimes?.[TRAINING_ITEM]?.endedAt !== undefined) return true;
+  if (!queue.every((e) => e.kind !== 'item' || states.get(e.id)?.state === 'done')) return false;
+  if (queue.some((e) => e.kind === 'gate' && !e.open)) return false;
+  if (!t.league) return true;
+  const sheet = leagueSheet(t, buildSchedule(t));
+  return !(sheet?.tie && !sheet.penalty?.winner);
+}
+
+/**
  * Probíhající klubový trénink (kohokoli): zahájený před méně než 12 h a nedohraný; z více ten naposledy zahájený.
  * „Trénink“ v navigaci ho rovnou otevře (19. 11. 2026, *rozhodnutí uživatele*).
  */
@@ -39,8 +53,7 @@ export function runningTraining(trainings: Training[], now: number): Training | 
     .sort((a, b) => b.s - a.s);
   for (const { t } of candidates) {
     const { queue, states } = trainingQueue(t, now);
-    const items = queue.filter((e) => e.kind === 'item');
-    if (!items.every((e) => states.get(e.id)?.state === 'done')) return t;
+    if (!finished(t, queue, states)) return t;
   }
   return null;
 }
@@ -56,7 +69,7 @@ export function activeFor(trainings: Training[], playerId: PlayerId | null, now:
   for (const { t } of candidates) {
     const { queue, states } = trainingQueue(t, now);
     const items = queue.filter((e): e is Extract<QueueEntry, { kind: 'item' }> => e.kind === 'item');
-    if (items.every((e) => states.get(e.id)?.state === 'done')) continue; // dohráno
+    if (finished(t, queue, states)) continue; // dohráno
     const myItems = items.filter((e) => e.players.includes(playerId));
     const mine = myItems.map((e) => states.get(e.id)!);
     return {

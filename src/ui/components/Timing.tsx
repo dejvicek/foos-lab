@@ -73,7 +73,9 @@ export function waitText(s: ItemState): string {
       ? 'Trénink ještě nezačal'
       : s.waitingFor === 'pause'
         ? 'Pauza začne po dohrání kola'
-        : 'Utkání ještě není na řadě';
+        : s.waitingFor === 'lineup'
+          ? 'Čeká se na zápis'
+          : 'Utkání ještě není na řadě';
 }
 
 /**
@@ -180,7 +182,9 @@ export function TimingBar({ state: s, now, canWrite, allowStart, manage, finishe
                 ? 'Trénink ještě nezačal'
                 : s.waitingFor === 'pause'
                   ? 'Pauza začne po dohrání kola'
-                  : 'Utkání ještě není na řadě'}
+                  : s.waitingFor === 'lineup'
+                    ? 'Čeká se na zápis'
+                    : 'Utkání ještě není na řadě'}
           </span>
         ) : countdown ? (
           <span className="timing-label">{ended === undefined ? 'běží' : ''}</span>

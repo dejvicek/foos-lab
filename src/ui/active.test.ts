@@ -46,3 +46,23 @@ describe('organizátor, který nehraje', () => {
     expect(activeFor([run], 'cizi', NOW)).toBeNull();
   });
 });
+
+describe('simulace ligy čeká na zápis (30. 11. 2026)', () => {
+  it('trénink bez utkání, jen s nepotvrzenou fází ligy, běží dál (kapitán píše zápis v Moje hry)', async () => {
+    const { leagueTeams } = await import('../domain/league');
+    const { runningTraining } = await import('./active');
+    const players = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const { first, second } = leagueTeams(players);
+    const league = t({
+      attendees: players,
+      plan: { simShort: 1 },
+      league: { length: 'short', home: first, guest: second, homeCaptain: first[0], guestCaptain: second[0], at: 1 },
+      playTimes: { training: { startedAt: NOW - 60_000 } },
+    });
+    expect(activeFor([league], 'a', NOW)?.training.id).toBe('t1');
+    expect(runningTraining([league], NOW)?.id).toBe('t1');
+    // ukončený trénink už ne
+    const ended = { ...league, playTimes: { training: { startedAt: NOW - 60_000, endedAt: NOW - 1000 } } };
+    expect(activeFor([ended], 'a', NOW)).toBeNull();
+  });
+});

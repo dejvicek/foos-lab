@@ -25,6 +25,8 @@ export function roundName(a: Assignment): string {
 
 /** Pravidlo kola jednou větou z pohledu hráče. */
 export function roundRule(a: Assignment, _me: PlayerId): string {
+  // Fáze ligy bez potvrzených sestav: kdo hraje, ještě nikdo neví – stav ukazuje karta zápisu (30. 11. 2026).
+  if (a.role === 'wait' && a.row.league && a.row.league.status !== 'confirmed') return '';
   if (a.role === 'wait') return 'Toto kolo nehraješ.';
   const m = a.match;
   if (a.group) {

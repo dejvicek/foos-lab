@@ -312,6 +312,8 @@ export function TrainingPage({
             onTapSolo={onTapSolo}
             pause={pauseList.find((p) => p.state !== 'over') ?? null}
             rounds={rounds}
+            viewer={viewer}
+            league={store}
           />
         ) : (
           <p className="note">V tomhle tréninku nehraješ.</p>
