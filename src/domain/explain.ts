@@ -17,13 +17,20 @@ export function explanationTitle(name: string): string {
   return renamed ? d.name : name;
 }
 
-/** Vysvětlivka podle názvu (content.ts, případně s textem z katalogu). */
-export const explanation = (name: string): ExplanationItem => {
+/** Vysvětlivka podle názvu (content.ts, případně s textem z katalogu); null, když chybí. */
+const findExplanation = (name: string): ExplanationItem | null => {
   for (const g of EXPLANATIONS) {
     const it = g.items.find((i) => i.name === name);
     if (it) return HELP_OVERRIDES[name] ? { ...it, parts: HELP_OVERRIDES[name] } : it;
   }
-  throw new Error(`Chybí vysvětlivka „${name}“`);
+  return null;
+};
+
+/** Vysvětlivka podle názvu (content.ts, případně s textem z katalogu). */
+export const explanation = (name: string): ExplanationItem => {
+  const it = findExplanation(name);
+  if (!it) throw new Error(`Chybí vysvětlivka „${name}“`);
+  return it;
 };
 
 /** Pravidlo podle čísla kola scénářové ligy (1–7). */
@@ -61,6 +68,17 @@ export function roundDiscipline(row: ScheduleRow): DisciplineId | null {
  */
 export function explanationsFor(row: ScheduleRow): BlockExplanations {
   const out: BlockExplanations = { main: [], perTable: row.cells.map(() => null) };
+  if (row.league) {
+    // Fáze simulace ligy (30. 11. 2026): vysvětlivka každé disciplíny fáze (simulace, Goalie war, 2ball …), před
+    // potvrzením sestav disciplína řádku. Chybějící text rozpis neshodí – fáze se píše za běhu tréninku.
+    const ids = row.cells.flatMap((c) => (c?.type === 'match' && c.match.discipline ? [c.match.discipline] : []));
+    if (!ids.length && row.discipline) ids.push(row.discipline);
+    for (const id of new Set(ids)) {
+      const it = findExplanation(discipline(id).explain);
+      if (it && !out.main.some((x) => x.name === it.name)) out.main.push(it);
+    }
+    return out;
+  }
   const match = row.cells.find((c) => c?.type === 'match');
   if (match?.type === 'match' && match.match.discipline && match.match.discipline !== 'sim') {
     const def = discipline(match.match.discipline);

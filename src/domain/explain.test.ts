@@ -5,6 +5,9 @@ import { defaultTips } from './tips';
 import { EXPLANATIONS } from './content';
 import { buildSchedule } from './schedule';
 import { H } from '../test/fixtures';
+import { keysPerTeam, leaguePhases, leagueTeams, lineupKey } from './league';
+import { pickSize } from './lineup';
+import type { DisciplineId, Lineup, Training } from './types';
 
 const team = buildSchedule({ mode: 'team', tables: 4, attendees: H(13) });
 const custom = buildSchedule({ mode: 'team', tables: 4, attendees: H(8), format: 'custom', plan: { warmupPasses: 1, chain: 1, start03: 1, singles: 1, goalieWar: 1, penalty6: 1 }, lockedRounds: [] });
@@ -64,8 +67,74 @@ describe('vysvětlivky u bloků', () => {
         [...e.main, ...e.perTable].forEach((i) => i && shown.add(i.name));
       }
     // Nabízené disciplíny mají místo dlouhého textu tahák (tips.test.ts); dlouhé zbývají starým blokům.
-    const tipped = new Set(DISCIPLINES.filter((d) => !d.retired && defaultTips(d.id).length).map((d) => d.explain));
+    // Stará simulace (vyřazená) má u bloku taky tahák – její dlouhý text zůstává kvůli úpravám admina (30. 11. 2026).
+    const tipped = new Set(DISCIPLINES.filter((d) => (!d.retired || d.id === 'sim') && defaultTips(d.id).length).map((d) => d.explain));
     const legacy = EXPLANATIONS.flatMap((g) => g.items.map((i) => i.name)).filter((n) => !tipped.has(n) || shown.has(n));
     expect(legacy.every((n) => shown.has(n)), legacy.filter((n) => !shown.has(n)).join(', ')).toBe(true);
+  });
+});
+
+describe('simulace ligy: vysvětlivky (30. 11. 2026)', () => {
+  const leagueT = (n: number, length: 'short' | 'full', lineups?: Record<string, Lineup>, drawnLeague = true): Training => {
+    const { first, second } = leagueTeams(H(n));
+    const league = { length, home: first, guest: second, homeCaptain: first[0], guestCaptain: second[0], at: 1 };
+    return {
+      id: 'l', date: '2026-11-30', startTime: '18:00', mode: 'team', tables: 2, attendees: H(n), scores: {}, soloResults: {},
+      simSplit: 'performance', simTeams: null, format: 'custom', durationMin: length === 'full' ? 120 : 40,
+      plan: length === 'full' ? { simFull: 1 } : { simShort: 1 }, lockedRounds: [],
+      ...(drawnLeague ? { league, lineups: lineups ?? {} } : {}),
+    };
+  };
+  /** Všechny fáze potvrzené; volba domácích podle `choice` (fáze → disciplína). */
+  const allConfirmed = (n: number, length: 'short' | 'full', choice: Record<string, DisciplineId>): Training => {
+    const t = leagueT(n, length);
+    const s = t.league!;
+    const lineups: Record<string, Lineup> = {};
+    for (const ph of leaguePhases(s.length, keysPerTeam(s)))
+      for (const side of ['home', 'guest'] as const) {
+        const team = side === 'home' ? s.home : s.guest;
+        const picks: Record<number, string[]> = {};
+        for (const def of ph.matches) if (def.kind === 'pick') picks[def.no] = team.slice(0, pickSize(def, choice[ph.id]));
+        lineups[lineupKey(ph.id, side)] = { keys: team.slice(0, 4), picks, ...(side === 'home' && choice[ph.id] ? { choice: choice[ph.id] } : {}), confirmedAt: 1 };
+      }
+    return { ...t, lineups };
+  };
+  const leagueRowsOf = (t: Training) => buildSchedule(t).sections.flatMap((x) => x.rows).filter((r) => r.league);
+
+  const cases: [string, Training][] = [];
+  for (const n of [4, 6, 8]) {
+    cases.push([`zkrácená ${n} před losem`, leagueT(n, 'short', undefined, false)]);
+    cases.push([`zkrácená ${n} po losu bez sestav`, leagueT(n, 'short')]);
+    const choicePhase = n === 4 ? '4' : '3-4';
+    for (const c of ['goalieWar', 'singles'] as const) cases.push([`zkrácená ${n}, volba ${c}`, allConfirmed(n, 'short', { [choicePhase]: c })]);
+  }
+  cases.push(['úplná před losem', leagueT(8, 'full', undefined, false)]);
+  cases.push(['úplná po losu bez sestav', leagueT(8, 'full')]);
+  for (const a of ['goalieWar', 'singles'] as const)
+    for (const b of ['twoBall', 'fourOnFour'] as const) cases.push([`úplná, volba ${a} + ${b}`, allConfirmed(8, 'full', { '3-4': a, '5': b })]);
+
+  it.each(cases)('%s: každý řádek ligy má vysvětlivku a nic nespadne', (_name, t) => {
+    const rows = leagueRowsOf(t);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      const e = explanationsFor(r);
+      expect(e.main.length, r.league!.phaseId).toBeGreaterThan(0);
+      expect(names(e.main)).not.toContain('Simulace ligového kola');
+    }
+  });
+
+  it('2ball a 4 na 4 mají vlastní vysvětlivku, simulace ligy podle délky', () => {
+    const t = allConfirmed(8, 'full', { '3-4': 'goalieWar', '5': 'twoBall' });
+    const five = leagueRowsOf(t).find((r) => r.league!.phaseId === '5')!;
+    expect(names(explanationsFor(five).main)).toEqual(['2ball']);
+    const t4 = allConfirmed(8, 'full', { '3-4': 'goalieWar', '5': 'fourOnFour' });
+    expect(names(explanationsFor(leagueRowsOf(t4).find((r) => r.league!.phaseId === '5')!).main)).toEqual(['4 na 4']);
+    expect(names(explanationsFor(leagueRowsOf(t4)[0]).main)).toEqual(['Simulace ligy – úplná']);
+    expect(names(explanationsFor(leagueRowsOf(leagueT(8, 'short'))[0]).main)).toEqual(['Simulace ligy – zkrácená']);
+  });
+
+  it('stará simulace dál vysvětlivku „Simulace ligového kola“', () => {
+    const sim = team.sections.flatMap((x) => x.rows).find((x) => x.cells.some((c) => c?.type === 'match' && c.match.block === 'sim'))!;
+    expect(names(explanationsFor(sim).main)).toEqual(['Simulace ligového kola']);
   });
 });

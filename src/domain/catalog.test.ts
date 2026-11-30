@@ -298,3 +298,13 @@ describe('nastavení tréninku jako šablona (10. 11. 2026)', () => {
     expect(addTemplate(data, templateFromTraining({ ...t, plan: { normal: 25 } }, 'z', 'Dlouhá'))).toEqual({ error: 'Počet kol v šabloně „Dlouhá“ musí být 1–20 (párové po dvou).' });
   });
 });
+
+describe('nápověda staré simulace (30. 11. 2026)', () => {
+  it('„Simulace ligového kola“ dál patří staré simulaci, simulace ligy má vlastní', () => {
+    expect(helpOwner('sim')).toBe('sim');
+    expect(helpOwner('simShort')).toBe('simShort');
+    expect(helpOwner('simFull')).toBe('simFull');
+    applyCatalog({ disciplines: { sim: { help: [{ text: 'Upravený text.' }] } } });
+    expect(explanation('Simulace ligového kola').parts).toEqual([{ text: 'Upravený text.' }]);
+  });
+});

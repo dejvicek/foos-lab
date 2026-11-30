@@ -126,8 +126,8 @@ export const DEFAULT_DISCIPLINES: readonly DisciplineDef[] = [
   { id: 'goalieWar', kind: 'match', name: 'Goalie war', min: 8, explain: 'Goalie war', singlesOnly: true, skills: ['shot2', 'defense'] },
   { id: 'penalty6', kind: 'match', name: 'Penalty', min: 8, explain: 'Penalty', singlesOnly: true, skills: ['shot3', 'defense'] },
   // Simulace ligy ve dvou délkách (30. 11. 2026): zkrácená (4+ hráčů, 2 fáze jako dřív simulace) a úplná (8+ hráčů, 3× delší).
-  { id: 'simShort', kind: 'sim', name: 'Simulace ligy – zkrácená', min: 40, explain: 'Simulace ligového kola', skills: ['doubles', 'matchPlay', 'clutch'] },
-  { id: 'simFull', kind: 'sim', name: 'Simulace ligy – úplná', min: 120, explain: 'Simulace ligového kola', skills: ['doubles', 'matchPlay', 'clutch'] },
+  { id: 'simShort', kind: 'sim', name: 'Simulace ligy – zkrácená', min: 40, explain: 'Simulace ligy – zkrácená', skills: ['doubles', 'matchPlay', 'clutch'] },
+  { id: 'simFull', kind: 'sim', name: 'Simulace ligy – úplná', min: 120, explain: 'Simulace ligy – úplná', skills: ['doubles', 'matchPlay', 'clutch'] },
   // Vyřazená stará simulace: zůstává kvůli starším tréninkům, nové z ní dělají zkrácenou.
   { id: 'sim', kind: 'sim', name: 'Simulace ligového kola', min: 40, explain: 'Simulace ligového kola', skills: ['doubles', 'matchPlay', 'clutch'], retired: true, successor: 'simShort' },
   // Disciplíny uvnitř ligové simulace; kind 'sim', aby je stránka Disciplíny ukázala v sekci Simulace a doba míčku / formát fungovaly stejně.
