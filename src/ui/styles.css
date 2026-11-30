@@ -1207,6 +1207,8 @@ button.icon-btn:hover { color: var(--ink); background: var(--line); }
 .sim-table tr.sim-total td:first-child { text-align: right; }
 @media (max-width: 560px) {
   /* Telefon: domácí a hosté pod sebou, legy pod hrami, bez sloupce Stav – bez posouvání do strany. */
+  /* Štítek „hraje se“ v úzkém sloupci Body se zalomí, ať se neořízne (30. 11. 2026). */
+  .sim-live { white-space: normal; padding: 1px 4px; line-height: 1.15; text-align: center; border-radius: 8px; }
   .sim-table { table-layout: fixed; }
   .sim-table th:nth-child(3) { width: 86px; }
   .sim-table th:nth-child(4) { width: 44px; }
@@ -1220,6 +1222,73 @@ button.icon-btn:hover { color: var(--ink); background: var(--line); }
   .sim-legs { gap: 0 6px; font-size: 12px; }
   /* Stav skrytý: v pevném rozvržení musí mít nulovou šířku (display: none by místo dál držel). */
   .wrap .sim-table tr:not(.sim-wave) > :last-child { width: 0; padding: 0; font-size: 0; overflow: hidden; }
+}
+/* Simulace ligy jako ligový zápis (30. 11. 2026, návrh „Zápis o utkání“): na telefonu se tabulka posouvá ve vlastním kontejneru. */
+.lg-sheet { max-width: 760px; }
+.summary .lg-sheet .wrap { max-width: none; }
+.lg-sh-team { display: grid; gap: 1px; min-width: 0; }
+.lg-sh-team.b { text-align: right; justify-items: end; }
+.lg-sh-team .sim-k { text-transform: none; letter-spacing: 0; font-size: 11.5px; font-weight: 600; }
+.lg-sh-keys { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.lg-sheet table { width: 100%; min-width: 560px; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13.5px; border: 0; }
+.wrap .lg-sheet table th, .lg-sheet .wrap th { font-size: 11.5px; color: var(--muted); font-weight: 600; text-align: left; padding: 5px 8px; }
+.lg-sheet .wrap td { padding: 5px 8px; vertical-align: middle; }
+.lg-sheet th.home, .lg-sheet td.home { text-align: right; }
+.lg-sheet th.n, .lg-sheet td.n { text-align: center; }
+.lg-sheet .lg-no { width: 72px; }
+.lg-sheet .lg-no b { display: block; font-size: 15px; }
+.lg-sheet .lg-no span { display: block; font-size: 11px; color: var(--muted); }
+.lg-sheet .sim-c { width: 12px; text-align: center; }
+.lg-sheet sub { font-size: 10.5px; color: var(--muted); vertical-align: 0; margin-inline: 4px; }
+.lg-sheet .win { font-weight: 800; }
+.lg-sheet .win.a { box-shadow: inset 0 -2px 0 var(--gold); }
+.lg-sheet .win.b { box-shadow: inset 0 -2px 0 var(--side-b); }
+.lg-sheet tr.pending td.who { color: var(--muted); font-style: italic; }
+.lg-sh-legs { display: block; font-size: 11.5px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.lg-sheet td.lg-st { width: 1%; }
+.lg-sheet tr.lg-phase td { background: var(--bg); color: var(--muted); font-size: 11.5px; font-weight: 700; padding-top: 3px; padding-bottom: 3px; }
+.lg-sheet tr.lg-phase td span { font-weight: 500; }
+.lg-sheet tr.sim-total td { background: var(--felt-soft); color: var(--ink); font-weight: 800; font-size: 16px; border-top: 2px solid var(--ink); border-bottom: 0; padding-top: 7px; padding-bottom: 7px; }
+.lg-sheet tr.sim-total td:first-child { text-align: right; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+.lg-chip { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.lg-chip.play { background: var(--felt-soft); color: var(--felt); }
+.lg-chip.write { background: color-mix(in srgb, var(--k-sim) 14%, var(--surface)); color: var(--k-sim); }
+.lg-chip.wait { background: var(--bg); color: var(--muted); }
+.lg-chip.done { background: color-mix(in srgb, var(--good) 12%, var(--surface)); color: var(--good); }
+@media (max-width: 560px) {
+  .lg-sheet .sim-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .lg-sheet .sim-big { grid-column: 1 / -1; grid-row: 2; }
+}
+/* Simulace ligy v Rozpisu (30. 11. 2026, návrh „Týmy a kapitáni“): týmy s kapitány, zápis za kapitány, úprava týmů. */
+.league-panel { display: grid; gap: 10px; max-width: 760px; }
+.league-panel > .note { margin: 0; }
+.lg-teams { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.lg-team { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-width: 0; }
+.lg-team-h { display: flex; align-items: center; gap: 8px; }
+.lg-role { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.lg-team h3 { margin: 0; font-size: 15px; font-weight: 800; }
+.lg-team ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13.5px; }
+.lg-team li { display: inline-flex; align-items: center; gap: 4px; }
+.lg-cap { font-size: 10.5px; font-weight: 800; line-height: 1.4; border-radius: 4px; padding: 0 5px; background: var(--gold); color: var(--gold-ink); }
+.lg-team.b .lg-cap { background: var(--side-b); color: var(--side-b-ink); }
+button.lg-edit-btn { justify-self: start; }
+.lg-write { display: grid; gap: 8px; }
+.lg-write-h { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.lg-write-for { display: flex; flex-wrap: wrap; gap: 6px; }
+.lg-write-for button[aria-pressed='true'] { border-color: var(--k-sim); background: color-mix(in srgb, var(--k-sim) 10%, var(--surface)); }
+.league-panel .league-card { max-width: 520px; }
+.lg-edit { display: grid; gap: 8px; }
+.lg-edit .note { margin: 0; }
+.lg-edit-team { margin: 0; padding: 6px 12px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
+.lg-edit-team legend { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 4px; }
+.lg-edit-team ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lg-edit-team li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 14px; }
+.lg-edit-team label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.lg-edit .actions-row { margin: 0; }
+td .lg-chip, .tile-sub .lg-chip { margin-top: 3px; }
+.c-block .lg-chip { display: table; }
+@media (max-width: 560px) {
+  .lg-teams { grid-template-columns: minmax(0, 1fr); }
 }
 .wizard-steps { list-style: none; margin: 0 0 14px; padding: 0; display: flex; }
 .wizard-steps li { flex: 1; border-bottom: 3px solid var(--line); }

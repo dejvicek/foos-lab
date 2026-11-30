@@ -9,7 +9,9 @@ import { parseSoloKey, soloKey } from '../../domain/solo';
 import type { Match, MatchId, PlayerId, Score, SoloKey, Training } from '../../domain/types';
 import { canManage, canMarkReady, canWriteMatch, canWriteSolo, type Viewer } from '../../domain/my';
 import { MyTable } from '../components/MyTable';
-import { TrainingTable, type BreakControls } from '../components/TrainingTable';
+import { isLeague, TrainingTable, type BreakControls } from '../components/TrainingTable';
+import { LeaguePanel } from '../components/LeaguePanel';
+import { drawLeague, leagueDrawDue } from '../../domain/leagueSchedule';
 import { addBreak, breakMovable, breaksOf, freeSlots, moveBreak, removeBreak, setBreakMin, stepTarget } from '../../domain/breaks';
 import { RoundCards } from '../components/RoundCards';
 import type { TapSolo } from '../components/BlockEntry';
@@ -85,6 +87,16 @@ export function TrainingPage({
       store.endItem(training.id, e.id, { startedAt: e.startedAt, endedAt: e.endedAt });
     }
   }, [training, schedule, queueInfo, tick]);
+  // Los simulace ligy (spec 29. 11. 2026): po dohrání všech utkání před simulací ho zapíše zařízení přítomného,
+  // organizátora nebo admina – jednou za otevření stránky; platí první uložený los (databáze / úložiště).
+  const drawSent = useRef(false);
+  useEffect(() => {
+    if (!training || !schedule || !queueInfo || drawSent.current) return;
+    if (!canManage(viewer, training) && !(viewer.playerId !== null && training.attendees.includes(viewer.playerId))) return;
+    if (!leagueDrawDue(training, queueInfo.queue, queueInfo.states)) return;
+    drawSent.current = true;
+    store.setupLeague(training.id, drawLeague(training, schedule, Math.random() < 0.5, Date.now()));
+  }, [training, schedule, queueInfo]);
   if (!training) {
     return (
       <section>
@@ -125,8 +137,8 @@ export function TrainingPage({
   const lockForMatch = (matchId: MatchId) => {
     let next = withLocked(training, roundOfMatch(schedule!, matchId));
     const m = schedule!.matches.find((x) => x.id === baseMatchId(matchId));
-    // První výsledek simulace zamkne týmy, aby je pozdější opravy ligy nepřeházely.
-    if (m?.block === 'sim' && !training.simTeams && training.simSplit !== 'manual' && schedule!.teams)
+    // První výsledek simulace zamkne týmy, aby je pozdější opravy ligy nepřeházely. Simulace ligy má týmy v losu (`league`).
+    if (m?.block === 'sim' && !training.league && !training.simTeams && training.simSplit !== 'manual' && schedule!.teams)
       next = { ...next, simTeams: schedule!.teams };
     if (next !== training) persistLock(next);
   };
@@ -189,7 +201,9 @@ export function TrainingPage({
     firstSim >= 0 &&
     !simStarted &&
     queueInfo!.queue.slice(0, firstSim).every((e) => e.kind !== 'item' || queueInfo!.states.get(e.id)?.startedAt !== undefined);
-  const simSetup = simSetupNode(simNext);
+  // Simulace ligy: místo „Týmy pro simulaci“ týmy s kapitány, zápis za kapitány a úprava týmů (30. 11. 2026).
+  const league = !!schedule?.sections.some(isLeague);
+  const simSetup = league ? <LeaguePanel training={training} schedule={schedule!} names={names} viewer={viewer} actions={store} /> : simSetupNode(simNext);
   /** PRD 4.8: Zahájit / Ukončit u každého utkání; skóre jde zadat až po zahájení. */
   const itemTiming: ItemTiming | undefined = queueInfo
     ? {
@@ -356,7 +370,7 @@ export function TrainingPage({
         </p>
       )}
 
-      {schedule && <TrainingSummary schedule={schedule} scores={training.scores} attendees={training.attendees} names={names} delays={delays} me={viewer.playerId} />}
+      {schedule && <TrainingSummary schedule={schedule} training={training} scores={training.scores} attendees={training.attendees} names={names} delays={delays} me={viewer.playerId} />}
 
       {flowBar(false)}
 

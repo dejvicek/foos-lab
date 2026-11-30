@@ -26,7 +26,7 @@ const CHOICE: Partial<Record<DisciplineId, { name: string; what: string }>> = {
   twoBall: { name: '2ball', what: '2 hráči' },
   fourOnFour: { name: '4 na 4', what: '4 hráči' },
 };
-const choiceName = (id: DisciplineId): string => CHOICE[id]?.name ?? discipline(id).name;
+export const choiceName = (id: DisciplineId): string => CHOICE[id]?.name ?? discipline(id).name;
 
 /** Chyba zápisu česky (validateLineup); `n` = počet střelců penalt. */
 export function lineupErrorText(e: LineupError, names: Record<PlayerId, string>, n: number): string {

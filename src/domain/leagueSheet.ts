@@ -104,8 +104,9 @@ export function leagueSheet(t: Training, schedule: Schedule): LeagueSheet | null
     }
     penRow = {
       ...penRow,
-      home: order.home,
-      guest: order.guest,
+      // Pořadí se píše naslepo: jména až po potvrzení obou stran.
+      home: confirmed ? order.home : [],
+      guest: confirmed ? order.guest : [],
       state: pw ? 'done' : 'playing',
       points: pw ? (pw === 'home' ? [1, 0] : [0, 1]) : null,
       games: penalty ? [penalty.legsWon.home, penalty.legsWon.guest] : null,

@@ -1,0 +1,211 @@
+import { useState } from 'react';
+import { currentPhase, phaseStatus } from '../../domain/lineup';
+import { leagueSheet } from '../../domain/leagueSheet';
+import { canManage, type Viewer } from '../../domain/my';
+import type { LeagueSetup, LeagueSide, PlayerId, Schedule, Training } from '../../domain/types';
+import { leagueSetup, phaseChip, teamName } from '../leagueView';
+import { LeagueLineup, SIDE_NAME, type LeagueActions } from './LeagueLineup';
+import { PenaltyShootout } from './PenaltyShootout';
+
+export type LeaguePanelActions = LeagueActions & { setLeagueTeams(trainingId: string, s: LeagueSetup): void };
+
+interface Props {
+  training: Training;
+  schedule: Schedule;
+  names: Record<PlayerId, string>;
+  viewer: Viewer;
+  actions: LeaguePanelActions;
+}
+
+const nm = (names: Record<PlayerId, string>, p: PlayerId) => names[p] ?? '?';
+
+/** Tým v záhlaví sekce (návrh „Týmy a kapitáni“): domácí / hosté, tým po kapitánovi, hráči s K u kapitána. */
+function TeamCard({ role, side, team, captain, names }: { role: string; side: LeagueSide; team: PlayerId[]; captain: PlayerId; names: Record<PlayerId, string> }) {
+  return (
+    <div className={`lg-team ${side === 'home' ? 'a' : 'b'}`}>
+      <div className="lg-team-h">
+        <i className={`tl-dot side-${side === 'home' ? 'a' : 'b'}`} />
+        <div>
+          <div className="lg-role">{role}</div>
+          <h3>{teamName(captain, names)}</h3>
+        </div>
+      </div>
+      <ul>
+        {team.map((p) => (
+          <li key={p}>
+            {nm(names, p)}
+            {p === captain && (
+              <span className="lg-cap" title="Kapitán">
+                K
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Úprava týmů (admin, organizátor) do potvrzení prvního zápisu: přesun hráče, kapitán. */
+function TeamsEditor({ league, setup, names, onSave, onCancel }: { league: LeagueSetup; setup: LeagueSetup; names: Record<PlayerId, string>; onSave(s: LeagueSetup): void; onCancel(): void }) {
+  const [teams, setTeams] = useState({ home: setup.home, guest: setup.guest, homeCaptain: setup.homeCaptain, guestCaptain: setup.guestCaptain });
+  const [error, setError] = useState<string | null>(null);
+  const capKey = { home: 'homeCaptain', guest: 'guestCaptain' } as const;
+  const move = (p: PlayerId, from: LeagueSide) => {
+    const to: LeagueSide = from === 'home' ? 'guest' : 'home';
+    const rest = teams[from].filter((x) => x !== p);
+    setTeams({
+      ...teams,
+      [from]: rest,
+      [to]: [...teams[to], p],
+      // Přesunutý kapitán předá pásku prvnímu, kdo v týmu zůstal.
+      [capKey[from]]: teams[capKey[from]] === p ? (rest[0] ?? '') : teams[capKey[from]],
+    });
+    setError(null);
+  };
+  const save = () => {
+    const min = league.length === 'full' ? 4 : 2;
+    if (teams.home.length < min || teams.guest.length < min)
+      return setError(min === 4 ? 'Úplná simulace potřebuje v každém týmu aspoň 4 hráče.' : 'Každý tým potřebuje aspoň 2 hráče.');
+    onSave({ ...league, ...teams });
+  };
+  const column = (side: LeagueSide) => (
+    <fieldset className="lg-edit-team">
+      <legend>{SIDE_NAME[side]}</legend>
+      <ul>
+        {teams[side].map((p) => (
+          <li key={p}>
+            <label>
+              <input
+                type="radio"
+                name={`cap-${side}`}
+                checked={teams[capKey[side]] === p}
+                aria-label={`Kapitán ${side === 'home' ? 'domácích' : 'hostů'}: ${nm(names, p)}`}
+                onChange={() => setTeams({ ...teams, [capKey[side]]: p })}
+              />
+              {nm(names, p)}
+            </label>
+            <button type="button" className="link" aria-label={`Přesunout ${nm(names, p)} ${side === 'home' ? 'k hostům' : 'k domácím'}`} onClick={() => move(p, side)}>
+              {side === 'home' ? 'k hostům →' : '← k domácím'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+  return (
+    <div className="lg-edit" role="group" aria-label="Upravit týmy">
+      <p className="note">Kolečko = kapitán. Týmy jdou měnit jen do potvrzení prvního zápisu.</p>
+      <div className="lg-teams">
+        {column('home')}
+        {column('guest')}
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="actions-row">
+        <button type="button" onClick={save}>
+          Uložit týmy
+        </button>
+        <button type="button" className="ghost" onClick={onCancel}>
+          Zrušit
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Sekce simulace ligy v Rozpisu (30. 11. 2026): týmy s kapitány (před losem náhled), stav zápisu aktuální fáze.
+ * Admin a organizátor tréninku píšou za kapitány (`LeagueLineup`, i pořadí na penalty) a do potvrzení prvního
+ * zápisu smí upravit týmy. Hráč jen čte.
+ */
+export function LeaguePanel({ training: t, schedule, names, viewer, actions }: Props) {
+  const manage = canManage(viewer, t);
+  const setup = leagueSetup(t);
+  const [writeSide, setWriteSide] = useState<LeagueSide | null>(null);
+  const [penSide, setPenSide] = useState<LeagueSide | null>(null);
+  const [editing, setEditing] = useState(false);
+  const lineups = t.lineups ?? {};
+
+  if (!setup) {
+    const teams = schedule.teams;
+    return (
+      <div className="league-panel" role="region" aria-label="Simulace ligy">
+        <p className="note">Týmy, kapitáni a domácí se určí losem, až skončí všechna utkání před simulací. Zatím náhled podle souhrnu tréninku:</p>
+        {teams && (
+          <div className="lg-teams">
+            <TeamCard role="Náhled" side="home" team={teams.A} captain={teams.A[0]} names={names} />
+            <TeamCard role="Náhled" side="guest" team={teams.B} captain={teams.B[0]} names={names} />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const anyConfirmed = Object.values(lineups).some((l) => l.confirmedAt != null);
+  const cur = currentPhase(setup, lineups);
+  const chip = cur ? phaseChip(t, cur.id, phaseStatus(cur, lineups)) : null;
+  const sheet = leagueSheet(t, schedule);
+  const toggle = (side: LeagueSide) => setWriteSide(writeSide === side ? null : side);
+
+  return (
+    <div className="league-panel" role="region" aria-label="Simulace ligy">
+      <div className="lg-teams">
+        <TeamCard role="Domácí" side="home" team={setup.home} captain={setup.homeCaptain} names={names} />
+        <TeamCard role="Hosté" side="guest" team={setup.guest} captain={setup.guestCaptain} names={names} />
+      </div>
+      {manage && !anyConfirmed && !editing && (
+        <button type="button" className="ghost lg-edit-btn" onClick={() => setEditing(true)}>
+          Upravit týmy
+        </button>
+      )}
+      {manage && !anyConfirmed && editing && (
+        <TeamsEditor
+          league={t.league!}
+          setup={setup}
+          names={names}
+          onCancel={() => setEditing(false)}
+          onSave={(s) => {
+            actions.setLeagueTeams(t.id, s);
+            setEditing(false);
+          }}
+        />
+      )}
+      {cur && (
+        <div className="lg-write">
+          <p className="lg-write-h">
+            <b>Zápis · {cur.label}</b>
+            {chip && <span className={`lg-chip ${chip.kind}`}>{chip.text}</span>}
+          </p>
+          {manage && (
+            <div className="lg-write-for">
+              {(['guest', 'home'] as const).map((side) => (
+                <button key={side} type="button" className="ghost" aria-pressed={writeSide === side} onClick={() => toggle(side)}>
+                  Zapsat za {side === 'home' ? 'domácí' : 'hosty'}
+                </button>
+              ))}
+            </div>
+          )}
+          {manage && writeSide && (
+            <LeagueLineup key={`${cur.id}|${writeSide}`} training={t} setup={setup} side={writeSide} phase={cur} names={names} actions={actions} />
+          )}
+        </div>
+      )}
+      {manage && sheet?.tie && !sheet.penalty?.winner && (
+        <div className="lg-write">
+          <div className="lg-write-for">
+            {(['guest', 'home'] as const).map((side) => (
+              <button key={side} type="button" className="ghost" aria-pressed={penSide === side} onClick={() => setPenSide(penSide === side ? null : side)}>
+                Pořadí na penalty za {side === 'home' ? 'domácí' : 'hosty'}
+              </button>
+            ))}
+          </div>
+          <PenaltyShootout key={penSide ?? '-'} training={t} setup={setup} side={penSide} viewer={viewer} names={names} actions={actions} score={[sheet.points[0], sheet.points[1]]} />
+        </div>
+      )}
+    </div>
+  );
+}

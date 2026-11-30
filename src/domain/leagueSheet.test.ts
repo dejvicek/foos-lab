@@ -112,6 +112,14 @@ describe('leagueSheet', () => {
     expect(sh.winner).toBeNull();
     expect(sh.rows.at(-1)!.state).toBe('playing');
   });
+  it('2:2, pořadí na penalty potvrdila jen jedna strana: řádek Penalty bez jmen (naslepo)', () => {
+    const lineups = { ...base().lineups, [lineupKey('pen', 'home')]: conf({ order: order('home') }), [lineupKey('pen', 'guest')]: { order: order('guest') } };
+    const t = played(base({ lineups }), ['home', 'home', 'guest', 'guest']);
+    const pen = leagueSheet(t, buildSchedule(t))!.rows.at(-1)!;
+    expect(pen.home).toEqual([]);
+    expect(pen.guest).toEqual([]);
+    expect(pen.state).toBe('playing');
+  });
   it('2:2 a penalty vyhrané domácími: 3:2, vítěz home', () => {
     // leg 1 domácí 4:0 (začíná domácí), leg 2 domácí 4:0 (začíná host)
     const shots: PenaltyShot[] = [];

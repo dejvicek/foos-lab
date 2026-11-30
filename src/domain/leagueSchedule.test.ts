@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildSchedule } from './schedule';
 import { leagueMatches } from './lineup';
-import { leagueTeams, lineupKey } from './league';
+import { leagueTeams, lineupKey, newSetup } from './league';
+import { drawLeague, leagueDrawDue, leagueRanking } from './leagueSchedule';
+import { lockThrough } from './customSchedule';
+import { queueOf, runQueue, TRAINING_ITEM } from './queue';
 import { roundDiscipline } from './explain';
 import type { Lineup, Training } from './types';
 import { H } from '../test/fixtures';
@@ -104,5 +107,67 @@ describe('rozpis simulace ligy', () => {
     const rows = rowsOf(base(8, { plan: { sim: 1 }, durationMin: 40 }));
     expect(rows.map((r) => r.label)).toEqual(['1. vlna', '2. vlna']);
     expect(rows.every((r) => r.discipline === 'sim' && !r.league)).toBe(true);
+  });
+});
+
+describe('los ligy a zamykání kol (Task 12)', () => {
+  const mixed = (n: number, over: Partial<Training> = {}) => base(n, { plan: { normal: 1, simShort: 1 }, durationMin: 80, ...over });
+  const items = (t: Training) => queueOf(buildSchedule(t)).filter((e) => e.kind === 'item');
+  const states = (t: Training) => runQueue(queueOf(buildSchedule(t)), t.playTimes ?? {}, [1, 2], 10_000_000);
+  /** Trénink zahájený v 1 000 000 a všechna utkání před simulací dohraná. */
+  const played = (t: Training): Training => {
+    const playTimes: Training['playTimes'] = { [TRAINING_ITEM]: { startedAt: 1_000_000 } };
+    for (const e of items(t)) playTimes[e.id] = { startedAt: 1_000_000, endedAt: 2_000_000 };
+    return { ...t, playTimes };
+  };
+  const due = (t: Training) => leagueDrawDue(t, queueOf(buildSchedule(t)), states(t));
+
+  it('los je na řadě až po dohrání všech utkání před simulací (a jen bez uloženého losu)', () => {
+    const t = mixed(8);
+    expect(due(t)).toBe(false); // nezahájený
+    const started: Training = { ...t, playTimes: { [TRAINING_ITEM]: { startedAt: 1_000_000 } } };
+    expect(due(started)).toBe(false); // utkání před simulací ještě běží
+    const done = played(t);
+    expect(due(done)).toBe(true);
+    expect(due({ ...done, league: drawn(8) })).toBe(false);
+    expect(due(played(base(8, { plan: { normal: 1 }, durationMin: 40 })))).toBe(false); // bez ligy
+    expect(due(played(base(8, { plan: { normal: 1, sim: 1 }, durationMin: 80 })))).toBe(false); // stará simulace
+  });
+
+  it('trénink jen se simulací: los hned po zahájení', () => {
+    const t = base(8);
+    expect(due(t)).toBe(false);
+    expect(due({ ...t, playTimes: { [TRAINING_ITEM]: { startedAt: 1 } } })).toBe(true);
+  });
+
+  it('drawLeague: týmy podle souhrnu utkání před simulací, domácí podle losu, délka podle přítomných', () => {
+    const t = played(mixed(8));
+    const s = buildSchedule(t);
+    const before = s.matches.filter((m) => m.block === 'league');
+    // Vítězové prvního kola nahoru v pořadí.
+    const scores = Object.fromEntries(before.map((m) => [m.id, { ga: 6, gb: 0 }]));
+    const ts = { ...t, scores };
+    const ranked = leagueRanking(ts, before);
+    expect(drawLeague(ts, buildSchedule(ts), true, 42)).toEqual(newSetup('short', ranked, true, 42));
+    expect(drawLeague(ts, buildSchedule(ts), false, 42)).toEqual(newSetup('short', ranked, false, 42));
+    const full = base(8, { plan: { simFull: 1 }, durationMin: 120 });
+    expect(drawLeague(full, buildSchedule(full), true, 1).length).toBe('full');
+    const fullFew = base(7, { plan: { simFull: 1 }, durationMin: 120 });
+    expect(drawLeague(fullFew, buildSchedule(fullFew), true, 1).length).toBe('short');
+  });
+
+  it('zápis výsledku ligy nezamyká řádky ligy: kolo ligy v lockedRounds bez řádků, rozpis beze změny', () => {
+    const t = { ...withLineups(10), plan: { normal: 1, simShort: 1 }, durationMin: 80 };
+    const s = buildSchedule(t);
+    const leagueRound = s.sections.flatMap((x) => x.rows).find((r) => r.league)!.roundNo!;
+    const locked = lockThrough(s, [], leagueRound);
+    expect(locked.map((l) => l.discipline)).toEqual(['normal', 'simShort']);
+    expect(locked[0].rows.length).toBeGreaterThan(0);
+    expect(locked[1].rows).toEqual([]);
+    const again = buildSchedule({ ...t, lockedRounds: locked });
+    expect(again.matches.map((m) => m.id)).toEqual(s.matches.map((m) => m.id));
+    expect(again.sections.flatMap((x) => x.rows).filter((r) => r.league).map((r) => r.league)).toEqual(
+      s.sections.flatMap((x) => x.rows).filter((r) => r.league).map((r) => r.league),
+    );
   });
 });

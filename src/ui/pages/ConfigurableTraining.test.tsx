@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { memoryRepository } from '../../storage/memoryRepository';
-import type { Player } from '../../domain/types';
+import type { Lineup, Player, Training } from '../../domain/types';
+import { leagueTeams, lineupKey } from '../../domain/league';
 import { discView, next } from '../../test/wizard';
 import { DEFAULT_CATALOG } from '../../test/fixtures';
 
@@ -83,30 +84,48 @@ describe('konfigurovatelný trénink v UI', () => {
     expect(screen.getByRole('button', { name: 'Upravit nastavení' })).toBeInTheDocument();
   });
 
-  // TODO Task 12: zápis simulace ligy vyžaduje potvrzené sestavy kapitánů (UI sestav ještě není).
-  it.skip('první výsledek simulace zamkne kola i týmy jedním uložením', async () => {
-    const { user, repo } = await newTraining(8);
-    await user.click(screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. vlna, stůl 1$/ }));
-    fireEvent.click(screen.getByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 2' }));
+  /** Kolo zápasů a simulace ligy: los a sestavy fáze 1–2 potvrzené (místo zápisu kapitánů). */
+  const leagueApp = () => {
+    const ps = players(8);
+    const { first, second } = leagueTeams(ps.map((p) => p.id));
+    const conf = (keys: string[]): Lineup => ({ keys, confirmedAt: 1, by: 'x' });
+    const t: Training = {
+      id: 'lt', date: '2026-11-05', startTime: '12:00', mode: 'team', tables: 2, attendees: ps.map((p) => p.id), scores: {}, soloResults: {},
+      simSplit: 'performance', simTeams: null, format: 'custom', durationMin: 80, plan: { normal: 1, simShort: 1 }, lockedRounds: [],
+      league: { length: 'short', home: first, guest: second, homeCaptain: first[0], guestCaptain: second[0], at: 1 },
+      lineups: { [lineupKey('1-2', 'guest')]: conf(second.slice(0, 4)), [lineupKey('1-2', 'home')]: conf(first.slice(0, 4)) },
+    };
+    const repo = memoryRepository({ players: ps, trainings: [t], catalog: DEFAULT_CATALOG });
+    window.location.hash = '#/trainings/lt';
+    render(<App repo={repo} />);
+    return { user: userEvent.setup(), repo };
+  };
+
+  it('první výsledek simulace ligy zamkne kola před ní jedním uložením; kolo ligy bez řádků, týmy simulace se nezamykají (jsou v losu)', async () => {
+    const { user, repo } = leagueApp();
+    await user.click(await screen.findByRole('button', { name: /^(Zapsat|Opravit|Zavřít): Zápasy 1–2, stůl 1$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zápasy 1–2, stůl 1, leg 1: góly vlevo 2' }));
     await vi.waitFor(() => {
       const t = repo.snapshot().trainings[0];
-      expect(t.simTeams).not.toBeNull();
-      expect(t.lockedRounds.at(-1)?.discipline).toBe('sim');
+      expect(Object.keys(t.scores).some((k) => k.startsWith('sim|1|1|'))).toBe(true);
+      expect(t.lockedRounds.map((l) => l.discipline)).toEqual(['normal', 'simShort']);
     });
+    const t = repo.snapshot().trainings[0];
+    expect(t.lockedRounds[1].rows).toEqual([]);
+    expect(t.simTeams).toBeNull();
   });
 
-  // TODO Task 12: zápis simulace ligy vyžaduje potvrzené sestavy kapitánů (UI sestav ještě není).
-  it.skip('simulace se zapisuje po legech (18. 11. 2026): BO3 do 6, předvyplnění vítěze, další leg', async () => {
-    const { user, repo } = await newTraining(8);
-    await user.click(screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. vlna, stůl 1$/ }));
-    expect(screen.getByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 6' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vpravo 4' }));
+  it('simulace ligy se zapisuje po legech: BO3 do 6, předvyplnění vítěze, další leg', async () => {
+    const { user, repo } = leagueApp();
+    await user.click(await screen.findByRole('button', { name: /^(Zapsat|Opravit|Zavřít): Zápasy 1–2, stůl 1$/ }));
+    expect(screen.getByRole('button', { name: 'Zápasy 1–2, stůl 1, leg 1: góly vlevo 6' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Zápasy 1–2, stůl 1, leg 1: góly vpravo 4' }));
     await vi.waitFor(() => {
       const t = repo.snapshot().trainings[0];
       const id = Object.keys(t.scores).find((k) => k.startsWith('sim|1|1|'))!;
       expect(t.scores[id]).toMatchObject({ ga: 6, gb: 4 });
     });
-    expect(await screen.findByRole('button', { name: '1. vlna, stůl 1, leg 2: góly vlevo 6' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Zápasy 1–2, stůl 1, leg 2: góly vlevo 6' })).toBeInTheDocument();
   });
 
   it('simulace BO5 do 5 zvolená v průvodci: uloží se do tréninku jako formát simShort', async () => {

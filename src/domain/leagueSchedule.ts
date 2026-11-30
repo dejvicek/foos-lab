@@ -1,7 +1,8 @@
 import { computeStandings } from './standings';
-import { keysPerTeam, leaguePhases, newSetup, reconcileSetup } from './league';
+import { keysPerTeam, leagueLength, leaguePhases, newSetup, reconcileSetup } from './league';
 import { leagueMatches, phaseStatus } from './lineup';
-import type { Cell, LeagueSetup, Match, PlayerId, ScheduleRow, TableCount, Training } from './types';
+import { TRAINING_ITEM, type ItemState, type QueueEntry } from './queue';
+import type { Cell, LeagueSetup, Match, PlayerId, Schedule, ScheduleRow, TableCount, Training } from './types';
 
 /** Pořadí přítomných podle souhrnu tréninku (jako simTeamsFor v režimu performance) – jen pro náhled týmů před losem. */
 export function leagueRanking(t: Training, leagueMatches: Match[]): PlayerId[] {
@@ -18,6 +19,35 @@ export function leagueSetupOf(t: Training, ranked: PlayerId[]): LeagueSetup {
   const planned = (t.plan?.simFull ?? 0) > 0 ? 'full' : 'short';
   const length = planned === 'full' && t.attendees.length >= 8 ? 'full' : 'short';
   return newSetup(length, ranked, true, 0);
+}
+
+/** Zápasy rozpisu před první fází ligy (z nich se počítá pořadí pro týmy). */
+const matchesBeforeLeague = (s: Schedule): Match[] => {
+  const out: Match[] = [];
+  for (const row of s.sections.flatMap((x) => x.rows)) {
+    if (row.league) break;
+    for (const c of row.cells) if (c?.type === 'match' && c.match.block === 'league') out.push(c.match);
+  }
+  return out;
+};
+
+/**
+ * Los ligy je na řadě (spec 29. 11. 2026): trénink má simulaci ligy, los ještě neproběhl, trénink je zahájený
+ * a všechna utkání před první fází ligy skončila. Los (domácí, čas) dodá volající – doména nečte hodiny ani náhodu.
+ */
+export function leagueDrawDue(t: Training, queue: QueueEntry[], states: Map<string, ItemState>): boolean {
+  if (t.league) return false;
+  const gate = queue.findIndex((e) => e.kind === 'gate');
+  if (gate < 0) return false;
+  const started = t.playTimes?.[TRAINING_ITEM]?.startedAt !== undefined || [...states.values()].some((x) => x.startedAt !== undefined);
+  if (!started) return false;
+  return queue.slice(0, gate).every((e) => e.kind !== 'item' || states.get(e.id)?.state === 'done');
+}
+
+/** Týmy, kapitáni a domácí ligy z pořadí po utkáních před simulací; délka podle plánu a přítomných. */
+export function drawLeague(t: Training, s: Schedule, homeIsFirst: boolean, at: number): LeagueSetup {
+  const planned = (t.plan?.simFull ?? 0) > 0 ? 'full' : 'short';
+  return newSetup(leagueLength(planned, t.attendees.length), leagueRanking(t, matchesBeforeLeague(s)), homeIsFirst, at);
 }
 
 /** Řádek na fázi ligy; zápasy jen potvrzených fází (jinak prázdné buňky), před losem všechny fáze `pending`. */

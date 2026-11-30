@@ -302,7 +302,8 @@ export function lockThrough(schedule: Schedule, locked: LockedRound[], roundNo: 
   for (let k = 1; k <= roundNo; k++) {
     const rows = byRound.get(k);
     if (!rows) break;
-    out.push({ discipline: rows[0].discipline!, rows });
+    // Kolo simulace ligy se zamyká bez řádků: týmy a zápasy jsou v `league` a sestavách, ne v rozpisu.
+    out.push({ discipline: rows[0].discipline!, rows: rows.some((r) => r.league) ? [] : rows });
   }
   return out;
 }
