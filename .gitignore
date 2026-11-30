@@ -12,3 +12,7 @@ dist/
 docs/superpowers/
 .playwright-mcp/
 .superpowers/
+
+# Výstup testů databáze (supabase/tests/run.sh)
+supabase/tests/.out
+supabase/tests/.err
