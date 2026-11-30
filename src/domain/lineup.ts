@@ -1,5 +1,5 @@
 import { SIM_FORMATS, formatOf, withFormat } from './matchFormat';
-import { PENALTY_PHASE, keysPerTeam, leaguePhases, lineupKey, type LeagueMatchDef, type LeaguePhase } from './league';
+import { PENALTY_PHASE, keysPerTeam, leaguePhases, lineupKey, penaltyShooters, type LeagueMatchDef, type LeaguePhase } from './league';
 import { matchId } from './schedule';
 import type { DisciplineId, LeagueSetup, LeagueSide, Lineup, Match, MatchKind, PhaseStatus, PlayerId, Training } from './types';
 
@@ -65,7 +65,7 @@ export function validateLineup(setup: LeagueSetup, lineups: Lineups, phaseId: st
 
   if (phaseId === PENALTY_PHASE) {
     const order = draft.order ?? [];
-    if (order.length !== keysPerTeam(setup)) return { code: 'orderCount' };
+    if (order.length !== penaltyShooters(setup)) return { code: 'orderCount' };
     const out = order.find((p) => !team.includes(p));
     if (out) return { code: 'notInTeam', player: out };
     const dup = order.find((p, i) => order.indexOf(p) !== i);

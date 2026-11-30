@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildSchedule } from './schedule';
 import { leagueMatches, validateLineup } from './lineup';
-import { PENALTY_PHASE, keysPerTeam, leaguePhases, leagueTeams, lineupKey, newSetup } from './league';
+import { PENALTY_PHASE, keysPerTeam, leaguePhases, leagueTeams, lineupKey, newSetup, penaltyShooters, reconcileSetup } from './league';
+import { legIds } from './matchFormat';
 import { drawLeague, leagueDrawDue, leagueRanking, leagueSetupOf } from './leagueSchedule';
 import { leagueSheet } from './leagueSheet';
 import { lockThrough } from './customSchedule';
@@ -235,5 +236,55 @@ describe('simulace ligy: změna přítomných po losu (30. 11. 2026)', () => {
     expect(validateLineup(setup, {}, PENALTY_PHASE, side, { order: team.slice(0, 3) })).toBeNull();
     expect(validateLineup(setup, {}, PENALTY_PHASE, side, { order: team.slice(0, 4) })).toEqual({ code: 'orderCount' });
     expect(validateLineup(setup, {}, PENALTY_PHASE, side, { order: ['X', ...team.filter((p) => p !== 'X').slice(0, 2)] })).toBeNull();
+  });
+});
+
+describe('penalty po odchodu hráče (30. 11. 2026, rozhodnutí uživatele: varianta A)', () => {
+  /** Los z 8, všechny fáze zkrácené potvrzené, remíza 2 : 2; potom odejde jeden host. */
+  const tieThenLeave = (): Training => {
+    const l = drawn(8);
+    const t0 = base(8, {
+      league: { ...l, penaltyFirst: 'home' },
+      lineups: {
+        [lineupKey('1-2', 'guest')]: conf({ keys: l.guest.slice(0, 4) }),
+        [lineupKey('1-2', 'home')]: conf({ keys: l.home.slice(0, 4) }),
+        [lineupKey('3-4', 'home')]: conf({ choice: 'singles', picks: { 3: [l.home[0]], 4: [l.home[1]] } }),
+        [lineupKey('3-4', 'guest')]: conf({ picks: { 3: [l.guest[0]], 4: [l.guest[1]] } }),
+        // Domácí potvrdili pořadí 4 střelců ještě před odchodem.
+        [lineupKey(PENALTY_PHASE, 'home')]: conf({ order: l.home.slice(0, 4) }),
+      },
+    });
+    const ms = buildSchedule(t0).matches.filter((m) => m.block === 'sim').sort((a, b) => a.round - b.round);
+    const won = ['home', 'guest', 'home', 'guest'];
+    const scores = Object.fromEntries(ms.flatMap((m, i) => legIds(m).slice(0, 2).map((id) => [id, won[i] === 'home' ? { ga: 6, gb: 2 } : { ga: 2, gb: 6 }])));
+    return { ...t0, scores, attendees: t0.attendees.filter((p) => p !== l.guest[3]) };
+  };
+
+  it('počet střelců = menší přítomný tým, nejvýš podle klíčů', () => {
+    const t = tieThenLeave();
+    const setup = leagueSetupOf(t, []);
+    expect(keysPerTeam(setup)).toBe(4);
+    expect(penaltyShooters(setup)).toBe(3);
+    expect(penaltyShooters({ ...setup, home: setup.home.slice(0, 2), guest: setup.guest })).toBe(2);
+    expect(penaltyShooters(reconcileSetup(drawn(7), [...H(7), 'X']))).toBe(3); // nový hráč počet nezvýší
+  });
+
+  it('8 → 7 po losu, remíza: kratší strana potvrdí 3 střelce; potvrzené pořadí 4 druhé strany hraje 3 dvojice', () => {
+    const t = tieThenLeave();
+    const setup = leagueSetupOf(t, []);
+    const guests = setup.guest;
+    expect(guests).toHaveLength(3);
+    expect(validateLineup(setup, t.lineups!, PENALTY_PHASE, 'guest', { order: guests })).toBeNull();
+    expect(validateLineup(setup, t.lineups!, PENALTY_PHASE, 'guest', { order: guests.slice(0, 2) })).toEqual({ code: 'orderCount' });
+    const t2 = { ...t, lineups: { ...t.lineups, [lineupKey(PENALTY_PHASE, 'guest')]: conf({ order: guests }) } };
+    const s = buildSchedule(t2);
+    expect(leagueSheet(t2, s)!.tie).toBe(true);
+    // Domácí dávají, hosté ne – 1. leg začínají domácí, 2. leg hosté; 3 dvojice = 6 střel na leg.
+    const leg = (no: number, homeOdd: boolean) =>
+      Array.from({ length: 6 }, (_, i) => ({ id: `${no}-${i}`, leg: no, seq: i, shooter: 'x', keeper: 'y', goal: (i % 2 === 1) === homeOdd, at: no * 10 + i }));
+    const pen = leagueSheet({ ...t2, penaltyShots: [...leg(1, false), ...leg(2, true)] }, s)!.penalty!;
+    expect(pen.legs[0].shots.length).toBeLessThanOrEqual(6);
+    expect(pen.winner).toBe('home');
+    expect(pen.legsWon).toEqual({ home: 2, guest: 0 });
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Avatars } from './Avatar';
 import { PlayerSelect, SIDE_NAME, SIDE_WORD, lineupErrorText, otherSide, type LeagueActions } from './LeagueLineup';
-import { PENALTY_PHASE, keysPerTeam, lineupKey } from '../../domain/league';
+import { PENALTY_PHASE, lineupKey, penaltyShooters } from '../../domain/league';
 import { penaltyStatus, validateLineup } from '../../domain/lineup';
 import { lastShot, penaltyState } from '../../domain/penalty';
 import { canTapPenalty, type Viewer } from '../../domain/my';
@@ -28,7 +28,7 @@ const confirmed = (l?: Lineup): boolean => l?.confirmedAt != null;
  */
 export function PenaltyShootout({ training, setup, side, viewer, names, actions, score }: Props) {
   const lineups = training.lineups ?? {};
-  const n = keysPerTeam(setup);
+  const n = penaltyShooters(setup);
   const status = penaltyStatus(lineups);
   const own = side ? lineups[lineupKey(PENALTY_PHASE, side)] : undefined;
   const canTap = canTapPenalty(viewer, training);

@@ -167,3 +167,18 @@ describe('Moje hry – penalty při remíze', () => {
     expect(screen.getByRole('button', { name: 'Potvrdit pořadí' })).toBeInTheDocument();
   });
 });
+
+describe('PenaltyShootout – menší přítomný tým (30. 11. 2026)', () => {
+  it('po odchodu hosta (4 : 3 přítomní) píšou hosté 3 střelce', async () => {
+    const user = userEvent.setup();
+    // Los z 8 (4 : 4, 4 klíče), pak odešel host → srovnané týmy 4 : 3.
+    const s8 = leagueTeams(H(8));
+    const present = H(8).filter((p) => p !== s8.second[3]);
+    const st: LeagueSetup = { ...setup, home: s8.first, guest: s8.second.filter((p) => p !== s8.second[3]), keys: 4, homeCaptain: s8.first[0], guestCaptain: s8.second[0] };
+    const a = actions();
+    render(<PenaltyShootout training={training({ attendees: present })} setup={st} side="guest" viewer={captain} names={names} actions={a} />);
+    expect(screen.getAllByRole('combobox', { name: /^Střelec / })).toHaveLength(3);
+    await user.click(screen.getByRole('button', { name: /Potvrdit/ }));
+    expect(screen.getByText('Vyber 3 střelce.')).toBeInTheDocument();
+  });
+});

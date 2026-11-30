@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { discipline } from '../../domain/disciplines';
-import { keyLabel, keysPerTeam, lineupKey, type LeagueMatchDef, type LeaguePhase } from '../../domain/league';
+import { keyLabel, lineupKey, penaltyShooters, type LeagueMatchDef, type LeaguePhase } from '../../domain/league';
 import { keyHolders, phaseStatus, pickSize, validateLineup, type LineupError } from '../../domain/lineup';
 import type { DisciplineId, LeagueSetup, LeagueSide, Lineup, PenaltyShot, PlayerId, Training } from '../../domain/types';
 
@@ -313,7 +313,7 @@ export function LeagueLineup({ training, setup, side, phase, names, actions }: P
       {picksDefs.length > 0 && <p className="lg-subs">Hraje kdokoli z týmu, jeden hráč nejvýš jeden zápas ve fázi.</p>}
       {showErr && (
         <p className="error" role="alert">
-          {lineupErrorText(err!, names, keysPerTeam(setup))}
+          {lineupErrorText(err!, names, penaltyShooters(setup))}
         </p>
       )}
       <button type="button" className="lg-go" onClick={confirm}>

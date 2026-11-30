@@ -53,6 +53,15 @@ export function keysPerTeam(s: Pick<LeagueSetup, 'home' | 'guest' | 'keys'>): 2 
   return s.keys ?? (Math.max(2, Math.min(s.home.length, s.guest.length, 4)) as 2 | 3 | 4);
 }
 
+/**
+ * Počet střelců na penalty (30. 11. 2026, rozhodnutí uživatele): menší přítomný tým, nejvýš počet klíčů při losu.
+ * Volá se na srovnaných týmech (reconcileSetup) – po odchodu hráče kratší strana pořadí doplní. Strana, která už
+ * potvrdila delší pořadí, hraje dál: penaltyState páruje podle kratšího pořadí.
+ */
+export function penaltyShooters(s: Pick<LeagueSetup, 'home' | 'guest' | 'keys'>): number {
+  return Math.max(1, Math.min(keysPerTeam(s), s.home.length, s.guest.length));
+}
+
 /** Úplná liga jen od 8 přítomných, jinak zkrácená. */
 export function leagueLength(planned: LeagueLength, attendees: number): LeagueLength {
   return planned === 'full' && attendees >= 8 ? 'full' : 'short';
