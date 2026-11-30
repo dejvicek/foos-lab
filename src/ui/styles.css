@@ -428,6 +428,10 @@ details.disciplines[open] > summary::before { content: '▾'; }
 /* Odehraná kola sbalená do jednoho řádku (jen během tréninku) */
 button.fold-toggle { background: none; border: 0; padding: 0; min-height: 0; color: var(--ink); font: inherit; font-weight: 800; text-align: left; cursor: pointer; display: inline-flex; gap: 8px; align-items: baseline; white-space: nowrap; }
 .plan tr.done-fold > td { padding-top: 12px; padding-bottom: 12px; }
+/* Výsledek simulace ligy pod sbalenými koly (30. 11. 2026). */
+.fold-league { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.fold-league b { color: var(--ink); }
+.lg-result { margin: 8px 0 0; font-size: 14px; }
 button.fold-toggle span { color: var(--muted); font-weight: 600; font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
 .plan td.cell-done .cell-names::before, button.round-table.cell-done .cell-names::before { content: '✓ '; color: var(--felt); font-weight: 800; }
 .plan td.cell-done { color: var(--muted); }
@@ -884,7 +888,8 @@ button.big { min-height: 52px; border-radius: 12px; font-size: 18px; font-weight
 .round-card.st-done .table-no b { color: var(--muted); }
 .tile-row .cell-score { float: right; margin: 0 0 0 8px; font-size: 14px; }
 .tile-entry { border-top: 1px solid var(--line); padding: 8px 10px 10px; }
-.round-cards .done-fold { display: flex; align-items: center; min-height: 34px; }
+.round-cards .done-fold { display: flex; flex-wrap: wrap; align-items: center; min-height: 34px; }
+.round-cards .done-fold .fold-league { flex-basis: 100%; }
 /* Telefon: linka vlevo od karet; mezera mezi kartami (8px) je součástí linky nad uzlem */
 .round-cards.has-rail { padding-left: 28px; }
 .round-cards.has-rail > .rail, .round-cards.has-rail > .rail-line { position: relative; overflow: visible; --rail-mid: 26px; }

@@ -12,7 +12,7 @@ import { EditToggle } from './EditToggle';
 import { TableNo } from './TableNo';
 import { drillItemId } from '../../domain/queue';
 import { rowKind } from '../../domain/progress';
-import { CompactCell, isLeague, LeagueRowChip, Names, RailNode, soloProgress, type BreakControls } from './TrainingTable';
+import { CompactCell, isLeague, LeagueFoldResult, LeagueRowChip, Names, RailNode, soloProgress, type BreakControls } from './TrainingTable';
 import { BREAK_OPTIONS } from '../../domain/breaks';
 import { penaltiesPending } from '../../domain/finished';
 
@@ -68,6 +68,7 @@ export function RoundCards({ schedule: s, training, names, rounds = null, pauseS
             Odehráno {doneRounds} {plural(doneRounds, 'kolo', 'kola', 'kol')}
             <span>{showDone ? 'skrýt' : 'zobrazit'}</span>
           </button>
+          {!showDone && <LeagueFoldResult training={training} schedule={s} folded={folded} names={names} />}
         </div>
       )}
       {s.sections.map((sec, si) => {

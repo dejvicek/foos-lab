@@ -9,6 +9,7 @@ import { collapsedDone } from './scheduleView';
 import type { RoundStatus } from './roundState';
 import { RoundCards } from './components/RoundCards';
 import { TrainingTable } from './components/TrainingTable';
+import { LeaguePanel } from './components/LeaguePanel';
 import { H } from '../test/fixtures';
 
 /**
@@ -61,14 +62,39 @@ describe('penalty po remíze zůstanou v Rozpisu vidět', () => {
     render(<RoundCards {...props} />);
     expect(screen.getByText('PANEL LIGY')).toBeInTheDocument();
   });
+  const pen = { [lineupKey('pen', 'home')]: conf({ order: first.slice(0, 4) }), [lineupKey('pen', 'guest')]: conf({ order: second.slice(0, 4) }) };
+  // Domácí dávají, hosté ne: 1. leg začínají domácí (sudé střely), 2. leg hosté (liché střely domácích).
+  const leg = (no: number, homeOdd: boolean) =>
+    Array.from({ length: 5 }, (_, i) => ({ id: `s${no}-${i}`, leg: no, seq: i, shooter: 'x', keeper: 'y', goal: (i % 2 === 1) === homeOdd, at: no * 10 + i }));
+  const done = { ...t, lineups: { ...t.lineups, ...pen }, league: { ...t.league!, penaltyFirst: 'home' as const }, penaltyShots: [...leg(1, false), ...leg(2, true)] };
   it('po rozhodnutých penaltách se liga sbalí jako ostatní', () => {
-    const pen = { [lineupKey('pen', 'home')]: conf({ order: first.slice(0, 4) }), [lineupKey('pen', 'guest')]: conf({ order: second.slice(0, 4) }) };
-    // Domácí dávají, hosté ne: 1. leg začínají domácí (sudé střely), 2. leg hosté (liché střely domácích).
-    const leg = (no: number, homeOdd: boolean) =>
-      Array.from({ length: 5 }, (_, i) => ({ id: `s${no}-${i}`, leg: no, seq: i, shooter: 'x', keeper: 'y', goal: (i % 2 === 1) === homeOdd, at: no * 10 + i }));
-    const done = { ...t, lineups: { ...t.lineups, ...pen }, league: { ...t.league!, penaltyFirst: 'home' as const }, penaltyShots: [...leg(1, false), ...leg(2, true)] };
     expect(leagueSheet(done, s)!.penalty?.winner).toBe('home');
     render(<RoundCards {...props} training={done} />);
     expect(screen.queryByText('PANEL LIGY')).toBeNull();
+  });
+
+  // Po penaltách zůstane výsledek v Rozpisu (30. 11. 2026): sbalený řádek odehraných kol ukáže skóre zápasů
+  // včetně bodu za penalty, legy penalt a vítěze.
+  const result = () => screen.getByText('Vyhrál Tým H1').closest('p')!;
+  it.each([
+    ['notebook (tabulka)', TrainingTable],
+    ['telefon (dlaždice)', RoundCards],
+  ] as const)('%s: sbalený řádek ukáže výsledek ligy s penaltami', (_, View) => {
+    render(<View {...props} training={done} />);
+    expect(screen.queryByText('PANEL LIGY')).toBeNull();
+    expect(result()).toHaveTextContent('Simulace ligy: Tým H1 3 : 2 Tým H2 · Penalty 2 : 0 (3:0, 2:0) · Vyhrál Tým H1');
+  });
+  it.each([
+    ['notebook (tabulka)', TrainingTable],
+    ['telefon (dlaždice)', RoundCards],
+  ] as const)('%s: dohraný trénink (nic se nesbalí) – výsledek v panelu ligy', (_, View) => {
+    const actions = { saveLineup() {}, tapPenalty() {}, undoPenalty() {}, setPenaltyFirst() {}, setLeagueTeams() {} };
+    const panel = <LeaguePanel training={done} schedule={s} names={props.names} viewer={{ playerId: 'H3', isAdmin: false }} actions={actions} />;
+    render(<View {...props} training={done} running={false} simSetup={panel} />);
+    expect(result()).toHaveTextContent('Výsledek: Tým H1 3 : 2 Tým H2 · Penalty 2 : 0 (3:0, 2:0) · Vyhrál Tým H1');
+  });
+  it('dokud penalty nerozhodly, výsledek v řádku není', () => {
+    render(<RoundCards {...props} />);
+    expect(screen.queryByText(/^Vyhrál/)).toBeNull();
   });
 });

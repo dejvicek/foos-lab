@@ -105,6 +105,11 @@ export const takesPart = (p: Place) => p.kind === 'play' || p.kind === 'ref';
  * kde je všechno odehrané (i pauzy). Po konci tréninku nic. `keepLeague`: simulace ligy čeká na penalty
  * (remíza, 30. 11. 2026) – její fáze se nesbalí, aby sekce s panelem ligy (pořadí, ťukání penalt) zůstala vidět.
  */
+/** Sbalují se odehraná kola i s fázemi simulace ligy? */
+export function foldsLeague(s: Schedule, folded: Set<string>): boolean {
+  return flatRows(s).some((ref) => folded.has(rowKey(ref)) && !!s.sections[ref.section].rows[ref.row].league);
+}
+
 export function collapsedDone(s: Schedule, rounds: Map<string, RoundStatus> | null, running: boolean, keepLeague = false): Set<string> {
   const out = new Set<string>();
   if (!rounds || !running) return out;

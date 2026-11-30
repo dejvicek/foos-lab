@@ -1,8 +1,8 @@
 import { keysPerTeam, leaguePhases, reconcileSetup, type LeagueMatchDef, type LeaguePhase } from '../domain/league';
 import { currentPhase, phaseStatus } from '../domain/lineup';
-import type { LeagueSheetRow } from '../domain/leagueSheet';
+import { leagueSheet, type LeagueSheetRow } from '../domain/leagueSheet';
 import { choiceName } from './components/LeagueLineup';
-import type { DisciplineId, LeagueSetup, PhaseStatus, PlayerId, Training } from '../domain/types';
+import type { DisciplineId, LeagueSetup, PhaseStatus, PlayerId, Schedule, Training } from '../domain/types';
 
 /** Štítek stavu fáze / zápasu ligy (návrh „Zápis o utkání“): barva podle druhu. */
 export type ChipKind = 'done' | 'play' | 'write' | 'wait';
@@ -51,3 +51,22 @@ export function matchKindLabel(def: LeagueMatchDef | undefined, choice: Discipli
 
 /** Tým se jmenuje po kapitánovi („Tým Hanžlík“). */
 export const teamName = (captain: PlayerId, names: Record<PlayerId, string>): string => `Tým ${names[captain] ?? '?'}`;
+
+/**
+ * Výsledek dohrané simulace ligy na jeden řádek (sbalená odehraná kola v Rozpisu, 30. 11. 2026): body za zápasy
+ * domácí : hosté včetně bodu za penalty, legy penalt a vítěz. Null, dokud liga nemá vítěze.
+ */
+export function leagueResult(t: Training, schedule: Schedule, names: Record<PlayerId, string>): { score: string; penalty: string | null; winner: string } | null {
+  const sh = t.league ? leagueSheet(t, schedule) : null;
+  if (!sh?.winner) return null;
+  const home = teamName(sh.setup.homeCaptain, names);
+  const guest = teamName(sh.setup.guestCaptain, names);
+  const pen = sh.rows.find((r) => r.phaseId === 'pen');
+  const penalty =
+    sh.penalty?.winner && pen?.games ? `Penalty ${pen.games[0]} : ${pen.games[1]} (${pen.legs.map(([a, b]) => `${a}:${b}`).join(', ')})` : null;
+  return {
+    score: `${home} ${sh.points[0]} : ${sh.points[1]} ${guest}`,
+    penalty,
+    winner: `Vyhrál ${sh.winner === 'home' ? home : guest}`,
+  };
+}

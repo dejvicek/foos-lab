@@ -7,9 +7,10 @@ import { clockAt, soloKey, soloMetric } from '../../domain/solo';
 import { drillCount } from '../../domain/drillTap';
 import type { BreakDef, Cell, Match, MatchId, PlayerId, Schedule, ScheduleRow, ScheduleSection, Score, SoloKey, Training } from '../../domain/types';
 import { phaseChip } from '../leagueView';
+import { LeagueResult } from './LeaguePanel';
 import { flatRows, rowKey } from '../now';
 import { railClass, railLine, stateLabel, type RoundStatus } from '../roundState';
-import { collapsedDone, finishedBySolo, finishedByScore, placeOf, roundNumbers, rowMinutes, keepLast, rowName, rowSub, takesPart, upcomingRounds } from '../scheduleView';
+import { collapsedDone, foldsLeague, finishedBySolo, finishedByScore, placeOf, roundNumbers, rowMinutes, keepLast, rowName, rowSub, takesPart, upcomingRounds } from '../scheduleView';
 import { plural } from '../format';
 import { BlockEntry, hasProgress, hasRoundHelp, ItemProgress, RoundHelp, type TapSolo } from './BlockEntry';
 import { HelpToggle } from './HelpToggle';
@@ -116,6 +117,14 @@ export const isLeague = (sec: ScheduleSection): boolean => sec.rows.some((r) => 
 export function LeagueRowChip({ row, training }: { row: ScheduleRow; training: Training }) {
   const chip = row.league ? phaseChip(training, row.league.phaseId, row.league.status) : null;
   return chip ? <span className={`lg-chip ${chip.kind}`}>{chip.text}</span> : null;
+}
+
+/**
+ * Výsledek simulace ligy v řádku sbalených odehraných kol (30. 11. 2026): když je sekce ligy sbalená (a s ní panel
+ * ligy), zůstane v Rozpisu vidět skóre zápasů s bodem za penalty, legy penalt a vítěz; podrobně v Souhrnu.
+ */
+export function LeagueFoldResult({ training, schedule, folded, names }: { training: Training; schedule: Schedule; folded: Set<string>; names: Record<PlayerId, string> }) {
+  return foldsLeague(schedule, folded) ? <LeagueResult training={training} schedule={schedule} names={names} label="Simulace ligy" className="fold-league" /> : null;
 }
 
 /** Jména hráčů; moje tučně zlatě (18. 11. 2026). */
@@ -379,6 +388,7 @@ export function TrainingTable({ schedule: s, training, names, rounds = null, pau
                   Odehráno {doneRounds} {plural(doneRounds, 'kolo', 'kola', 'kol')}
                   <span>{showDone ? 'skrýt' : 'zobrazit výsledky'}</span>
                 </button>
+                {!showDone && <LeagueFoldResult training={training} schedule={s} folded={folded} names={names} />}
               </td>
             </tr>
           )}

@@ -3,7 +3,7 @@ import { currentPhase, phaseStatus } from '../../domain/lineup';
 import { leagueSheet } from '../../domain/leagueSheet';
 import { canManage, type Viewer } from '../../domain/my';
 import type { LeagueSetup, LeagueSide, PlayerId, Schedule, Training } from '../../domain/types';
-import { leagueSetup, phaseChip, teamName } from '../leagueView';
+import { leagueResult, leagueSetup, phaseChip, teamName } from '../leagueView';
 import { LeagueLineup, SIDE_NAME, type LeagueActions } from './LeagueLineup';
 import { PenaltyShootout } from './PenaltyShootout';
 
@@ -18,6 +18,21 @@ interface Props {
 }
 
 const nm = (names: Record<PlayerId, string>, p: PlayerId) => names[p] ?? '?';
+
+/**
+ * Výsledek dohrané simulace ligy na jeden řádek (30. 11. 2026): „Tým Hanžlík 3 : 2 Tým Vávra · Penalty 2 : 1 (3:2, 1:2, 4:3)
+ * · Vyhrál Tým Hanžlík“ – v panelu ligy a v řádku sbalených odehraných kol. Nic, dokud liga nemá vítěze.
+ */
+export function LeagueResult({ training, schedule, names, label, className }: { training: Training; schedule: Schedule; names: Record<PlayerId, string>; label: string; className: string }) {
+  const r = leagueResult(training, schedule, names);
+  if (!r) return null;
+  return (
+    <p className={className}>
+      {label}: {r.score}
+      {r.penalty && ` · ${r.penalty}`} · <b>{r.winner}</b>
+    </p>
+  );
+}
 
 /** Tým v záhlaví sekce (návrh „Týmy a kapitáni“): domácí / hosté, tým po kapitánovi, hráči s K u kapitána. */
 function TeamCard({ role, side, team, captain, names }: { role: string; side: LeagueSide; team: PlayerId[]; captain: PlayerId; names: Record<PlayerId, string> }) {
@@ -164,6 +179,7 @@ export function LeaguePanel({ training: t, schedule, names, viewer, actions }: P
         <TeamCard role="Domácí" side="home" team={setup.home} captain={setup.homeCaptain} names={names} />
         <TeamCard role="Hosté" side="guest" team={setup.guest} captain={setup.guestCaptain} names={names} />
       </div>
+      <LeagueResult training={t} schedule={schedule} names={names} label="Výsledek" className="lg-result" />
       {manage && !anyConfirmed && !editing && (
         <button type="button" className="ghost lg-edit-btn" onClick={() => setEditing(true)}>
           Upravit týmy
