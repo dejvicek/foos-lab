@@ -463,6 +463,32 @@ describe('Rozpis – simulace ligy (30. 11. 2026)', () => {
     expect(a.setLeagueTeams).not.toHaveBeenCalled();
   });
 
+  it('úprava týmů (30. 11. 2026): hráč přesunutý zpět do týmu bez kapitána dostane pásku', async () => {
+    const user = userEvent.setup();
+    const small = leagueTeams(ids.slice(0, 4));
+    const t = league({ attendees: ids.slice(0, 4), league: { ...setup, home: small.first, guest: small.second, homeCaptain: small.first[0], guestCaptain: small.second[0] } });
+    const { a } = panel(t, organizer);
+    await user.click(screen.getByRole('button', { name: 'Upravit týmy' }));
+    // domácí celí k hostům → domácí bez kapitána; dva zpět → první z nich kapitán
+    for (const p of small.first) await user.click(screen.getByRole('button', { name: `Přesunout ${nameOf(p)} k hostům` }));
+    for (const p of small.first) await user.click(screen.getByRole('button', { name: `Přesunout ${nameOf(p)} k domácím` }));
+    expect(screen.getByRole('radio', { name: `Kapitán domácích: ${nameOf(small.first[0])}` })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Uložit týmy' }));
+    expect(a.setLeagueTeams).toHaveBeenCalledWith('t1', expect.objectContaining({ home: small.first, homeCaptain: small.first[0] }));
+  });
+
+  it('úprava týmů: kapitán mimo svůj tým (odešel) nejde uložit', async () => {
+    const user = userEvent.setup();
+    const { a } = panel(league({ attendees: ids.filter((p) => p !== first[0]) }), organizer);
+    await user.click(screen.getByRole('button', { name: 'Upravit týmy' }));
+    await user.click(screen.getByRole('button', { name: 'Uložit týmy' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Kapitán musí být ve svém týmu.');
+    expect(a.setLeagueTeams).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('radio', { name: `Kapitán domácích: ${nameOf(first[1])}` }));
+    await user.click(screen.getByRole('button', { name: 'Uložit týmy' }));
+    expect(a.setLeagueTeams).toHaveBeenCalledWith('t1', expect.objectContaining({ homeCaptain: first[1] }));
+  });
+
   it('hráč jen čte: týmy s kapitány, bez zápisu a úprav', () => {
     panel(league(), { playerId: first[2], isAdmin: false });
     const box = screen.getByRole('region', { name: 'Simulace ligy' });

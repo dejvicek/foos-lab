@@ -54,12 +54,15 @@ function TeamsEditor({ league, setup, names, onSave, onCancel }: { league: Leagu
   const move = (p: PlayerId, from: LeagueSide) => {
     const to: LeagueSide = from === 'home' ? 'guest' : 'home';
     const rest = teams[from].filter((x) => x !== p);
+    const target = [...teams[to], p];
     setTeams({
       ...teams,
       [from]: rest,
-      [to]: [...teams[to], p],
+      [to]: target,
       // Přesunutý kapitán předá pásku prvnímu, kdo v týmu zůstal.
       [capKey[from]]: teams[capKey[from]] === p ? (rest[0] ?? '') : teams[capKey[from]],
+      // Tým bez kapitána (vyprázdněný, kapitán odešel) dostane za kapitána prvního hráče (30. 11. 2026).
+      [capKey[to]]: teams[to].includes(teams[capKey[to]]) ? teams[capKey[to]] : target[0],
     });
     setError(null);
   };
@@ -67,6 +70,7 @@ function TeamsEditor({ league, setup, names, onSave, onCancel }: { league: Leagu
     const min = league.length === 'full' ? 4 : 2;
     if (teams.home.length < min || teams.guest.length < min)
       return setError(min === 4 ? 'Úplná simulace potřebuje v každém týmu aspoň 4 hráče.' : 'Každý tým potřebuje aspoň 2 hráče.');
+    if (!teams.home.includes(teams.homeCaptain) || !teams.guest.includes(teams.guestCaptain)) return setError('Kapitán musí být ve svém týmu.');
     onSave({ ...league, ...teams });
   };
   const column = (side: LeagueSide) => (
@@ -81,7 +85,10 @@ function TeamsEditor({ league, setup, names, onSave, onCancel }: { league: Leagu
                 name={`cap-${side}`}
                 checked={teams[capKey[side]] === p}
                 aria-label={`Kapitán ${side === 'home' ? 'domácích' : 'hostů'}: ${nm(names, p)}`}
-                onChange={() => setTeams({ ...teams, [capKey[side]]: p })}
+                onChange={() => {
+                  setTeams({ ...teams, [capKey[side]]: p });
+                  setError(null);
+                }}
               />
               {nm(names, p)}
             </label>
