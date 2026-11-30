@@ -84,6 +84,20 @@ it('Start 4:5 (2. 11. 2026): koncovka pozadu o gól, 5 min, bez Daně, vždy 2 k
   expect(discipline('start45').retired).toBeFalsy();
 });
 
+describe('úplná simulace pod 8 hráči (30. 11. 2026)', () => {
+  it('plannedMinutes počítá její minuty i se 7 přítomnými, jako je rezervuje rozpis', () => {
+    const base = plannedMinutes({ normal: 1 }, 7, []);
+    expect(plannedMinutes({ normal: 1, simFull: 1 }, 7, [])).toBeGreaterThan(base + 100);
+    expect(plannedMinutes({ normal: 1, simFull: 1 }, 7, [])).toBe(plannedMinutes({ normal: 1, simFull: 1 }, 8, []));
+    expect(plannedMinutes({ normal: 1, simFull: 1 }, 3, [])).toBe(plannedMinutes({ normal: 1 }, 3, [])); // pod 4 se nehraje
+  });
+  it('fillPlan se simFull a 7 hráči nepřekročí délku tréninku', () => {
+    const filled = fillPlan({ normal: 1, lossTax: 1, simFull: 1 }, 180, 7, []);
+    expect(plannedMinutes(filled, 7, [])).toBeLessThanOrEqual(180);
+    expect(filled.simFull).toBe(1);
+  });
+});
+
 describe('doplnit kola, když zbývá čas (2. 11. 2026)', () => {
   it('zápasy: přidá kola vybraných zápasů dokola, dokud se vejdou; nic nepřetáhne', () => {
     const plan = { normal: 1, lossTax: 1 };

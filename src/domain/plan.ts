@@ -149,7 +149,7 @@ export const plannedMinutes = (plan: Plan, players?: number, breaks?: Breaks, mi
 
 /** Plán bez disciplín, které se při daném počtu hráčů nehrají. */
 export function playablePlan(plan: Plan, players?: number): Plan {
-  return Object.fromEntries((Object.entries(plan) as [DisciplineId, number][]).map(([id, n]) => [id, playable(id, players) ? n : 0])) as Plan;
+  return Object.fromEntries((Object.entries(plan) as [DisciplineId, number][]).map(([id, n]) => [id, selectable(id, players) ? n : 0])) as Plan;
 }
 
 /**

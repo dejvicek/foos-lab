@@ -48,6 +48,7 @@ describe('ligová simulace – disciplíny', () => {
     expect(selectable('simFull', 7)).toBe(true);
     expect(selectable('simFull', 3)).toBe(false);
     expect(selectable('twoBall', 8)).toBe(false);
+    expect(selectable('simFull', undefined)).toBe(true);
   });
   it('taháky', () => {
     for (const id of ['simShort', 'simFull', 'twoBall', 'fourOnFour'] as const) expect(tipsOf(id)).not.toBeNull();

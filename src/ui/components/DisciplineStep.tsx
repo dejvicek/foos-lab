@@ -469,7 +469,7 @@ function DisciplineTable({
             {rest.length > 0 && (
               <ul className="tt-rows tt-more" aria-label={`Další: ${KIND_TITLE[kind]}`}>
                 {rest.map((d) => {
-                          const ok = selectable(d.id, n || undefined) && !(d.kind === 'sim' && n < SIM_MIN_PLAYERS);
+                  const ok = selectable(d.id, n || undefined) && !(d.kind === 'sim' && n < SIM_MIN_PLAYERS);
                   const delta = ok ? plannedMinutes({ ...t.plan, [d.id]: templateRounds(d.id, n, t.tables) }, n, t.breaks, mins) - used : 0;
                   const note = ok ? undefined : <span className="tt-warn">potřebuje aspoň {d.kind === 'sim' ? SIM_MIN_PLAYERS : 2} hráče</span>;
                   return (
