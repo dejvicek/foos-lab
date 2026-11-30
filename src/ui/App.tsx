@@ -202,7 +202,11 @@ function SignedIn({
   const myName = store.data.players.find((p) => p.id === viewer.playerId)?.name ?? null;
   // Běžící trénink, na kterém hraju → Moje hry v navigaci; probíhající trénink kohokoli → „Trénink“ ho otevře.
   const now = useNow();
-  const active = useMemo(() => activeFor(store.data.trainings, viewer.playerId, Math.max(now.getTime(), Date.now())), [store.data.trainings, viewer.playerId, now]);
+  const active = useMemo(
+    () => activeFor(store.data.trainings, viewer.playerId, Math.max(now.getTime(), Date.now()), viewer),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store.data.trainings, viewer.playerId, viewer.isAdmin, viewer.isOrganizer, now],
+  );
   const finished = useMemo(() => (active ? null : myFinishedToday(store.data.trainings, viewer.playerId, Math.max(now.getTime(), Date.now()))), [active, store.data.trainings, viewer.playerId, now]);
   const running = useMemo(() => runningTraining(store.data.trainings, Math.max(now.getTime(), Date.now())), [store.data.trainings, now]);
   // Jsem na řadě a ještě nejsem připravený (20. 11. 2026): telefon jednou zavibruje a drží displej rozsvícený,
@@ -314,7 +318,8 @@ function SignedIn({
         live={!!active}
         running={running?.id ?? null}
         mine={!!active?.plays}
-        myTurn={!!active?.myTurn}
+        // Tečka u Moje hry: moje utkání na řadě, nebo kapitán má zapsat sestavu / volbu / pořadí na penalty (30. 11. 2026).
+        myTurn={!!active?.myTurn || !!active?.myWrite}
         admin={viewer.isAdmin}
         realAdmin={realViewer.isAdmin}
         viewAs={viewAs}

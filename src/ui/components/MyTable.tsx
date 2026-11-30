@@ -436,6 +436,22 @@ export function MyTable(props: Props) {
     );
   })();
 
+  /**
+   * Hraju zápas fáze N a na řadě je zápis mé strany na fázi N+1 (30. 11. 2026): krátká karta pod zápasem otevře zápis.
+   * Psát dopředu jde, fáze N+1 začne až po konci fáze N (brána ve frontě). Na řadě = stejné pořadí jako proužek zápisu.
+   */
+  const lineupHint =
+    !!a.row.league && !lineupPhase && started && !isEnded && lineupIdx >= 0 && lineupIdx !== i && myTurn(list[lineupIdx].row) ? (
+      <aside className={`round-card next-bar ready lineup-hint rk-${rowKind(list[lineupIdx].row)}`} aria-label="Zápis na další fázi">
+        <div className="c-state live">
+          <span>● Napiš zápis na další fázi</span>
+          <button type="button" className="c-go" onClick={() => go(lineupIdx)} aria-label={`Otevřít zápis: ${list[lineupIdx].row.label}`}>
+            Otevřít <span aria-hidden="true">›</span>
+          </button>
+        </div>
+      </aside>
+    ) : null;
+
   // Penalty při remíze po posledním zápase (30. 11. 2026); po rozhodnutí jen u fází ligy.
   const sheet = setup ? leagueSheet(training, schedule) : null;
   const penaltyCard =
@@ -585,6 +601,7 @@ export function MyTable(props: Props) {
         )}
       </article>
       {zone}
+      {lineupHint}
     </section>
   );
 }

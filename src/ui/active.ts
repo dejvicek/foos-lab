@@ -2,6 +2,7 @@ import { readyKeyOf, TRAINING_ITEM, type ItemState, type QueueEntry } from '../d
 import { isClub } from '../domain/practice';
 import { buildSchedule, canBuildSchedule } from '../domain/schedule';
 import { leaguePending, trainingDone } from '../domain/finished';
+import { lineupTurn, type Viewer } from '../domain/my';
 import type { PlayerId, Training } from '../domain/types';
 import { trainingQueue } from './queue';
 
@@ -18,6 +19,8 @@ export interface Active {
   myTurn: boolean;
   /** Mám utkání na řadě nebo ho hraju (appka se otevře na Moje hry). */
   myGame: boolean;
+  /** Kapitán (nebo organizátor / admin, který hraje) má teď zapsat volbu, sestavu nebo pořadí na penalty (tečka u Moje hry). */
+  myWrite: boolean;
 }
 
 /** Kdy trénink začal: zahájení organizátorem, u staršího první zahájené utkání. */
@@ -47,7 +50,7 @@ export function runningTraining(trainings: Training[], now: number): Training | 
 }
 
 /** Běžící trénink, na kterém hráč hraje nebo který organizuje (založil); z více ten naposledy zahájený. */
-export function activeFor(trainings: Training[], playerId: PlayerId | null, now: number): Active | null {
+export function activeFor(trainings: Training[], playerId: PlayerId | null, now: number, viewer: Viewer = { playerId, isAdmin: false }): Active | null {
   if (!playerId) return null;
   const candidates = trainings
     .filter((t) => isClub(t) && (t.attendees.includes(playerId) || t.createdBy === playerId) && canBuildSchedule(t))
@@ -72,6 +75,7 @@ export function activeFor(trainings: Training[], playerId: PlayerId | null, now:
         return s.state === 'ready' && s.ready?.[readyKeyOf(e, playerId)] === undefined;
       }),
       myGame: mine.some((s) => s.state === 'ready' || s.state === 'playing'),
+      myWrite: lineupTurn(viewer, t, s) !== null,
     };
   }
   return null;

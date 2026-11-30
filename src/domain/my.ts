@@ -1,4 +1,6 @@
-import { lineupKey, PENALTY_PHASE } from './league';
+import { lineupKey, PENALTY_PHASE, reconcileSetup } from './league';
+import { currentPhase, phaseStatus } from './lineup';
+import { penaltiesPending } from './finished';
 import type { Cell, LeagueSide, Match, Player, PlayerId, Schedule, ScheduleRow, Training } from './types';
 
 export interface Viewer {
@@ -73,6 +75,25 @@ export function canWriteLineup(v: Viewer, t: Training, side: LeagueSide): boolea
   if (canManage(v, t)) return true;
   const captain = side === 'home' ? t.league.homeCaptain : t.league.guestCaptain;
   return v.playerId !== null && v.playerId === captain && attends(v, t);
+}
+
+/**
+ * Musí teď přihlášený zapsat něco za svou stranu simulace ligy (30. 11. 2026, tečka u Moje hry)? Kapitán strany, nebo
+ * canManage, který v ní hraje: volba disciplíny (domácí první), zápis aktuální fáze (hosté → domácí), nebo po remíze
+ * pořadí na penalty. Null = nic nečeká (nebo čeká soupeř).
+ */
+export function lineupTurn(v: Viewer, t: Training, s: Schedule): 'choice' | 'lineup' | 'penalty' | null {
+  if (!t.league || !v.playerId) return null;
+  const setup = reconcileSetup(t.league, t.attendees);
+  const side: LeagueSide | null = setup.home.includes(v.playerId) ? 'home' : setup.guest.includes(v.playerId) ? 'guest' : null;
+  if (!side || !canWriteLineup(v, t, side)) return null;
+  const lineups = t.lineups ?? {};
+  if (penaltiesPending(t, s)) return lineups[lineupKey(PENALTY_PHASE, side)]?.confirmedAt != null ? null : 'penalty';
+  const cur = currentPhase(setup, lineups);
+  if (!cur || lineups[lineupKey(cur.id, side)]?.confirmedAt != null) return null;
+  const st = phaseStatus(cur, lineups);
+  if (st === 'choice') return side === 'home' ? 'choice' : null;
+  return (st === 'home') === (side === 'home') ? 'lineup' : null;
 }
 
 /** Smí ťukat penalty? canManage, kapitán, nebo hráč z potvrzeného pořadí (zrcadlí can_tap_penalty). */

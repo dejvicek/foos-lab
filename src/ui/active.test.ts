@@ -98,3 +98,78 @@ describe('simulace ligy: remíza čeká na penalty (30. 11. 2026)', () => {
     expect(myFinishedToday([tie], 'a', NOW)).toBeNull();
   });
 });
+
+describe('kapitán je na řadě se zápisem – tečka u Moje hry (30. 11. 2026)', () => {
+  const players = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const conf = (l: object) => ({ ...l, confirmedAt: 1 });
+  const league = async (over: Partial<Training> = {}) => {
+    const { leagueTeams } = await import('../domain/league');
+    const { first, second } = leagueTeams(players);
+    return {
+      first,
+      second,
+      t: t({
+        attendees: players,
+        plan: { simShort: 1 },
+        league: { length: 'short', home: first, guest: second, homeCaptain: first[0], guestCaptain: second[0], at: 1 },
+        playTimes: { training: { startedAt: NOW - 60_000 } },
+        ...over,
+      }),
+    };
+  };
+
+  it('kapitán hostů na řadě se zápisem 1. fáze; kapitán domácích a ostatní ne', async () => {
+    const { first, second, t: tr } = await league();
+    expect(activeFor([tr], second[0], NOW)!.myWrite).toBe(true);
+    expect(activeFor([tr], first[0], NOW)!.myWrite).toBe(false);
+    expect(activeFor([tr], second[1], NOW)!.myWrite).toBe(false);
+  });
+
+  it('po potvrzení hostů je na řadě kapitán domácích; potvrzený zápis už tečku nedává', async () => {
+    const { lineupKey } = await import('../domain/league');
+    const { first, second, t: tr } = await league();
+    const guests = { ...tr, lineups: { [lineupKey('1-2', 'guest')]: conf({ keys: second.slice(0, 4) }) } };
+    expect(activeFor([guests], first[0], NOW)!.myWrite).toBe(true);
+    expect(activeFor([guests], second[0], NOW)!.myWrite).toBe(false);
+  });
+
+  it('fáze s volbou: nejdřív volí domácí', async () => {
+    const { lineupKey } = await import('../domain/league');
+    const { first, second, t: tr } = await league();
+    const p12 = { [lineupKey('1-2', 'guest')]: conf({ keys: second.slice(0, 4) }), [lineupKey('1-2', 'home')]: conf({ keys: first.slice(0, 4) }) };
+    const choice = { ...tr, lineups: p12 };
+    expect(activeFor([choice], first[0], NOW)!.myWrite).toBe(true);
+    expect(activeFor([choice], second[0], NOW)!.myWrite).toBe(false);
+  });
+
+  it('admin, který hraje a není kapitán, píše za svou stranu → tečka; bez práva ne', async () => {
+    const { second, t: tr } = await league();
+    expect(activeFor([tr], second[1], NOW, { playerId: second[1], isAdmin: true })!.myWrite).toBe(true);
+    expect(activeFor([tr], second[1], NOW, { playerId: second[1], isAdmin: false })!.myWrite).toBe(false);
+  });
+
+  it('remíza: kapitán má tečku, dokud nepotvrdí pořadí na penalty', async () => {
+    const { lineupKey } = await import('../domain/league');
+    const { legIds } = await import('../domain/matchFormat');
+    const { first, second, t: t0 } = await league({
+      lineups: {
+        [lineupKey('1-2', 'guest')]: conf({ keys: ['b', 'c', 'f', 'g'] }),
+        [lineupKey('1-2', 'home')]: conf({ keys: ['a', 'd', 'e', 'h'] }),
+        [lineupKey('3-4', 'home')]: conf({ choice: 'singles', picks: { 3: ['a'], 4: ['d'] } }),
+        [lineupKey('3-4', 'guest')]: conf({ picks: { 3: ['b'], 4: ['c'] } }),
+      },
+    });
+    expect([first, second].map((x) => [...x].sort())).toEqual([['a', 'd', 'e', 'h'], ['b', 'c', 'f', 'g']]);
+    const s = buildSchedule(t0);
+    const ms = s.matches.filter((m) => m.block === 'sim').sort((x, y) => x.round - y.round);
+    const w = ['home', 'guest', 'home', 'guest'];
+    const scores = Object.fromEntries(ms.flatMap((m, i) => legIds(m).slice(0, 2).map((id) => [id, w[i] === 'home' ? { ga: 6, gb: 2 } : { ga: 2, gb: 6 }])));
+    const times = Object.fromEntries(queueOf(s).flatMap((e) => (e.kind === 'item' ? [[e.id, { startedAt: NOW - 50_000, endedAt: NOW - 40_000 }]] : [])));
+    const tie = { ...t0, scores, playTimes: { training: { startedAt: NOW - 60_000 }, ...times } };
+    expect(activeFor([tie], first[0], NOW)!.myWrite).toBe(true);
+    expect(activeFor([tie], second[0], NOW)!.myWrite).toBe(true);
+    const homeDone = { ...tie, lineups: { ...tie.lineups, [lineupKey('pen', 'home')]: conf({ order: first.slice(0, 4) }) } };
+    expect(activeFor([homeDone], first[0], NOW)!.myWrite).toBe(false);
+    expect(activeFor([homeDone], second[0], NOW)!.myWrite).toBe(true);
+  });
+});
