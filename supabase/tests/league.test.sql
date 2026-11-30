@@ -134,6 +134,14 @@ reset role;
 select t.eq('tabulky v živém odběru', (select count(*) from pg_publication_tables
   where pubname = 'supabase_realtime' and tablename in ('sim_league', 'sim_lineups', 'penalty_shots')), 3::bigint);
 
+-- ── Souběh: zápisy ligy jednoho tréninku po sobě (zámek řádku sim_league před kontrolami) ──
+select t.eq('tap_penalty nejdřív zamkne ligu', (select position('for update' in d) between 1 and position('can_tap_penalty' in d)
+  from pg_get_functiondef('public.tap_penalty(uuid, uuid, int, int, uuid, uuid, boolean, timestamptz)'::regprocedure) d), true);
+select t.eq('undo_penalty nejdřív zamkne ligu', (select position('for update' in d) between 1 and position('can_tap_penalty' in d)
+  from pg_get_functiondef('public.undo_penalty(uuid, uuid)'::regprocedure) d), true);
+select t.eq('save_lineup kontroluje práva až po zámku', (select position('for update' in d) between 1 and position('can_write_lineup' in d)
+  from pg_get_functiondef('public.save_lineup(uuid, text, text, jsonb, boolean)'::regprocedure) d), true);
+
 -- ── Kapitán, který netrénuje, sestavu nepíše; penalty ťuká dál ──
 update public.trainings set attendees = array_remove(attendees, :A::uuid) where id = :T;
 set local role authenticated;

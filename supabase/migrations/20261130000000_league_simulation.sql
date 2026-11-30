@@ -167,11 +167,12 @@ declare
 begin
   if p_side is null or p_side not in ('home', 'guest') then raise exception 'Neznámá strana' using errcode = '22023'; end if;
   if p_phase is null or p_phase = '' then raise exception 'Neznámá fáze' using errcode = '22023'; end if;
+  -- Zápisy sestav jednoho tréninku po sobě (pořadí psaní hosté → domácí); práva až pod zámkem,
+  -- aby souběžná úprava týmů nezměnila kapitána mezi kontrolou a zápisem.
+  perform 1 from public.sim_league where training_id = p_training for update;
   if not public.can_write_lineup(p_training, p_side) then
     raise exception 'Sestavu strany píše jen její kapitán, zakladatel nebo admin' using errcode = '42501';
   end if;
-  -- Zápisy sestav jednoho tréninku po sobě (pořadí psaní hosté → domácí).
-  perform 1 from public.sim_league where training_id = p_training for update;
   select * into res from public.sim_lineups where training_id = p_training and phase = p_phase and side = p_side;
   if res.confirmed_at is not null then
     if res.data = d then return res; end if;
@@ -208,6 +209,8 @@ returns public.penalty_shots language plpgsql security definer set search_path =
 declare
   res public.penalty_shots;
 begin
+  -- Střely a Zpět jednoho tréninku po sobě (zámek řádku ligy): Zpět nesmaže střelu, která mezitím přibyla.
+  perform 1 from public.sim_league where training_id = p_training for update;
   if not public.can_tap_penalty(p_training) then
     raise exception 'Penalty ťuká jen kapitán, střelec, zakladatel nebo admin' using errcode = '42501';
   end if;
@@ -233,6 +236,8 @@ end $$;
 create or replace function public.undo_penalty(p_training uuid, p_id uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
+  -- Po sobě se střelami (tap_penalty): maže se opravdu poslední střela.
+  perform 1 from public.sim_league where training_id = p_training for update;
   if not public.can_tap_penalty(p_training) then
     raise exception 'Penalty vrací jen kapitán, střelec, zakladatel nebo admin' using errcode = '42501';
   end if;
