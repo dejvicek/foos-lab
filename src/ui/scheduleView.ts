@@ -102,14 +102,18 @@ export const takesPart = (p: Place) => p.kind === 'play' || p.kind === 'ref';
 
 /**
  * Klíče odehraných řádků, které se mají sbalit: během běžícího tréninku souvislý začátek rozpisu,
- * kde je všechno odehrané (i pauzy). Po konci tréninku nic.
+ * kde je všechno odehrané (i pauzy). Po konci tréninku nic. `keepLeague`: simulace ligy čeká na penalty
+ * (remíza, 30. 11. 2026) – její fáze se nesbalí, aby sekce s panelem ligy (pořadí, ťukání penalt) zůstala vidět.
  */
-export function collapsedDone(s: Schedule, rounds: Map<string, RoundStatus> | null, running: boolean): Set<string> {
+export function collapsedDone(s: Schedule, rounds: Map<string, RoundStatus> | null, running: boolean, keepLeague = false): Set<string> {
   const out = new Set<string>();
   if (!rounds || !running) return out;
   // Do prvního neodehraného kola; pauzy mezi odehranými koly se sbalí s nimi (i nezahájené).
   const refs = flatRows(s);
-  const firstOpen = refs.findIndex((ref) => s.sections[ref.section].rows[ref.row].kind !== 'break' && rounds.get(rowKey(ref))?.state !== 'done');
+  const firstOpen = refs.findIndex((ref) => {
+    const row = s.sections[ref.section].rows[ref.row];
+    return row.kind !== 'break' && (rounds.get(rowKey(ref))?.state !== 'done' || (keepLeague && !!row.league));
+  });
   // …ale pauza těsně před dalším kolem zůstává vidět (organizátor ji zahajuje).
   let upTo = firstOpen < 0 ? refs.length : firstOpen;
   while (upTo > 0 && s.sections[refs[upTo - 1].section].rows[refs[upTo - 1].row].kind === 'break') upTo--;

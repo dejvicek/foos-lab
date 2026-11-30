@@ -14,6 +14,7 @@ import { drillItemId } from '../../domain/queue';
 import { rowKind } from '../../domain/progress';
 import { CompactCell, isLeague, LeagueRowChip, Names, RailNode, soloProgress, type BreakControls } from './TrainingTable';
 import { BREAK_OPTIONS } from '../../domain/breaks';
+import { penaltiesPending } from '../../domain/finished';
 
 interface Props {
   schedule: Schedule;
@@ -55,7 +56,8 @@ export function RoundCards({ schedule: s, training, names, rounds = null, pauseS
   // Otevřená nápověda kola (otazník v hlavičce, 19. 11. 2026): klíč řádku.
   const [help, setHelp] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
-  const folded = collapsedDone(s, rounds, running);
+  // Remíza simulace ligy: penalty se ťukají z panelu ligy – sekce zůstane rozbalená.
+  const folded = collapsedDone(s, rounds, running, penaltiesPending(training, s));
   const doneRounds = [...folded].filter((k) => numbers.has(k)).length;
   return (
     <div className="round-cards has-rail" aria-label="Rozpis tréninku">

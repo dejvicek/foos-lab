@@ -18,6 +18,7 @@ import { EditToggle } from './EditToggle';
 import { drillItemId } from '../../domain/queue';
 import { rowKind } from '../../domain/progress';
 import type { ItemTiming } from './Timing';
+import { penaltiesPending } from '../../domain/finished';
 
 interface Props {
   schedule: Schedule;
@@ -341,7 +342,8 @@ export function TrainingTable({ schedule: s, training, names, rounds = null, pau
   const [prog, setProg] = useState<string | null>(null);
   // Otevřená nápověda kola (otazník u názvu, 19. 11. 2026): klíč řádku.
   const [help, setHelp] = useState<string | null>(null);
-  const folded = collapsedDone(s, rounds, running);
+  // Remíza simulace ligy: penalty se ťukají z panelu ligy – sekce zůstane rozbalená.
+  const folded = collapsedDone(s, rounds, running, penaltiesPending(training, s));
   const doneRounds = [...folded].filter((k) => numbers.has(k)).length;
   const hidden = (key: string) => !showDone && folded.has(key);
   // Přetahování pauzy: která pauza se táhne a před / za které kolo by spadla.

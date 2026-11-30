@@ -8,6 +8,11 @@ import type { Schedule, Training } from './types';
  */
 export function leaguePending(t: Training, s: Schedule, queue: QueueEntry[]): boolean {
   if (queue.some((e) => e.kind === 'gate' && !e.open)) return true;
+  return penaltiesPending(t, s);
+}
+
+/** Simulace ligy skončila remízou a penalty ještě nemají vítěze (zápasy jsou všechny odehrané). */
+export function penaltiesPending(t: Training, s: Schedule): boolean {
   const sheet = t.league ? leagueSheet(t, s) : null;
   return !!sheet?.tie && !sheet.penalty?.winner;
 }
