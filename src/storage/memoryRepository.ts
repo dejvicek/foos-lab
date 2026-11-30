@@ -283,7 +283,7 @@ export function memoryRepository(
         const t = trainingOr(trainingId);
         if (!t.league) {
           // První zápis vyhrává; los píše jen setPenaltyFirst, čas je z úložiště (jako updated_at v databázi).
-          const { penaltyFirst: _p, ...rest } = copy(s);
+          const { penaltyFirst: _p, keys: _k, ...rest } = copy(s);
           t.league = { ...rest, at: Date.now() };
         }
       }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
@@ -292,7 +292,7 @@ export function memoryRepository(
         const t = trainingOr(trainingId);
         if (Object.values(t.lineups ?? {}).some((l) => l.confirmedAt != null)) throw denied('týmy už nejdou měnit, sestava je potvrzená');
         const keep = t.league?.penaltyFirst;
-        const { penaltyFirst: _p, ...rest } = copy(s);
+        const { penaltyFirst: _p, keys: _k, ...rest } = copy(s);
         t.league = { ...rest, ...(keep ? { penaltyFirst: keep } : {}) };
       }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
     setPenaltyFirst: (trainingId, side) =>

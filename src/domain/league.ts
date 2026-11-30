@@ -48,9 +48,9 @@ export function leaguePhases(length: LeagueLength, keys: 2 | 3 | 4): LeaguePhase
   return [phase('1-2', [keysMatch(1, [0, 1], [0, 1]), second]), phase('3-4', [single(3), goalieOrSingles(4)])];
 }
 
-/** Počet klíčů na tým: min(domácí, hosté, 4), nejméně 2. */
-export function keysPerTeam(s: Pick<LeagueSetup, 'home' | 'guest'>): 2 | 3 | 4 {
-  return Math.max(2, Math.min(s.home.length, s.guest.length, 4)) as 2 | 3 | 4;
+/** Počet klíčů na tým: min(domácí, hosté, 4), nejméně 2; u srovnaných týmů podle týmů při losu (`keys`). */
+export function keysPerTeam(s: Pick<LeagueSetup, 'home' | 'guest' | 'keys'>): 2 | 3 | 4 {
+  return s.keys ?? (Math.max(2, Math.min(s.home.length, s.guest.length, 4)) as 2 | 3 | 4);
 }
 
 /** Úplná liga jen od 8 přítomných, jinak zkrácená. */
@@ -71,8 +71,13 @@ export function newSetup(length: LeagueLength, ranked: PlayerId[], homeIsFirst: 
   return { length, home, guest, homeCaptain: home[0], guestCaptain: guest[0], at };
 }
 
-/** Srovná týmy s přítomnými: odchozí ven (kapitán zůstává v datech), noví do menšího týmu, při shodě k hostům. */
+/**
+ * Srovná týmy s přítomnými: odchozí ven (kapitán zůstává v datech), noví do menšího týmu, při shodě k hostům.
+ * Struktura fází a počet střelců zůstávají podle uložených týmů (`keys`, 30. 11. 2026): potvrzené zápasy si
+ * nechají hráče i ID; srovnané týmy určují jen, koho jde vybrat (odchozí ne, noví jako náhradníci).
+ */
 export function reconcileSetup(s: LeagueSetup, attendees: PlayerId[]): LeagueSetup {
+  const keys = keysPerTeam(s);
   const present = new Set(attendees);
   const home = s.home.filter((p) => present.has(p));
   const guest = s.guest.filter((p) => present.has(p));
@@ -80,7 +85,7 @@ export function reconcileSetup(s: LeagueSetup, attendees: PlayerId[]): LeagueSet
     if (home.includes(p) || guest.includes(p)) continue;
     (home.length < guest.length ? home : guest).push(p);
   }
-  return { ...s, home, guest };
+  return { ...s, home, guest, keys };
 }
 
 export const keyLabel = (side: LeagueSide, i: number): string => (side === 'home' ? 'ABCD'[i] : String(i + 1));

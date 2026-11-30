@@ -146,6 +146,11 @@ export interface LeagueSetup {
   guestCaptain: PlayerId;
   penaltyFirst?: LeagueSide;
   at: number;
+  /**
+   * Počet klíčů (struktura fází a počet střelců) podle týmů při losu / poslední úpravě týmů. Jen v paměti:
+   * doplní ho reconcileSetup, aby změna přítomných po losu nepřepsala potvrzené zápasy; neukládá se.
+   */
+  keys?: 2 | 3 | 4;
 }
 export interface Lineup {
   keys?: (PlayerId | null)[];

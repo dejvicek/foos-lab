@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildSchedule } from './schedule';
-import { leagueMatches } from './lineup';
-import { leagueTeams, lineupKey, newSetup } from './league';
-import { drawLeague, leagueDrawDue, leagueRanking } from './leagueSchedule';
+import { leagueMatches, validateLineup } from './lineup';
+import { PENALTY_PHASE, keysPerTeam, leaguePhases, leagueTeams, lineupKey, newSetup } from './league';
+import { drawLeague, leagueDrawDue, leagueRanking, leagueSetupOf } from './leagueSchedule';
+import { leagueSheet } from './leagueSheet';
 import { lockThrough } from './customSchedule';
 import { queueOf, runQueue, TRAINING_ITEM } from './queue';
 import { roundDiscipline } from './explain';
@@ -180,5 +181,59 @@ describe('simulace ligy: název sekce (30. 11. 2026)', () => {
     expect(full.title).toBe('Simulace ligy – úplná');
     const old = buildSchedule(base(8, { plan: { sim: 1 } })).sections.find((s) => s.id === 'sim')!;
     expect(old.title).toBe('Simulace ligového kola');
+  });
+});
+
+describe('simulace ligy: změna přítomných po losu (30. 11. 2026)', () => {
+  /** Los z H(n), potvrzená první fáze (klíče podle velikosti týmů při losu). */
+  const drawnWithFirst = (n: number): Training => {
+    const l = drawn(n);
+    const k = keysPerTeam(l);
+    const first = leaguePhases(l.length, k)[0];
+    return base(n, {
+      league: l,
+      lineups: {
+        [lineupKey(first.id, 'guest')]: conf({ keys: l.guest.slice(0, k) }),
+        [lineupKey(first.id, 'home')]: conf({ keys: l.home.slice(0, k) }),
+      },
+    });
+  };
+  const sim = (t: Training) => buildSchedule(t).matches.filter((m) => m.block === 'sim').map((m) => ({ id: m.id, kind: m.kind, a: m.sideA, b: m.sideB }));
+  const phaseIds = (t: Training) => rowsOf(t).filter((r) => r.league).map((r) => r.league!.phaseId);
+  const sheetMatches = (t: Training) =>
+    leagueSheet(t, buildSchedule(t))!
+      .rows.filter((r) => r.home.length && r.phaseId !== 'pen')
+      .map((r) => ({ no: r.no, a: r.home, b: r.guest }));
+  const scheduleMatches = (t: Training) => buildSchedule(t).matches.filter((m) => m.block === 'sim').map((m) => ({ no: m.round, a: m.sideA, b: m.sideB }));
+
+  const cases: [string, number, (t: Training) => Training][] = [
+    ['8 → 7 (host odejde)', 8, (t) => ({ ...t, attendees: t.attendees.filter((p) => p !== t.league!.guest[3]) })],
+    ['7 → 8 (přijde nový)', 7, (t) => ({ ...t, attendees: [...t.attendees, 'X'] })],
+    ['6 → 5 (domácí odejde)', 6, (t) => ({ ...t, attendees: t.attendees.filter((p) => p !== t.league!.home[2]) })],
+    ['4 → 5 (přijde nový)', 4, (t) => ({ ...t, attendees: [...t.attendees, 'X'] })],
+  ];
+  it.each(cases)('%s: potvrzené zápasy beze změny, fáze stejné, Souhrn = rozpis', (_name, n, change) => {
+    const t = drawnWithFirst(n);
+    const before = sim(t);
+    expect(before.length).toBeGreaterThan(0);
+    const t2 = change(t);
+    expect(sim(t2)).toEqual(before);
+    expect(phaseIds(t2)).toEqual(phaseIds(t));
+    expect(sheetMatches(t2)).toEqual(scheduleMatches(t2));
+    expect(sheetMatches(t2)).toEqual(scheduleMatches(t));
+  });
+
+  it('počet střelců na penalty podle týmů při losu, nový hráč jde vybrat jako náhradník', () => {
+    const t = { ...drawnWithFirst(7), attendees: [...H(7), 'X'] };
+    const setup = leagueSetupOf(t, []);
+    // Nový hráč jde do menšího týmu (3 : 4 → 4 : 4).
+    const side = setup.home.includes('X') ? 'home' : 'guest';
+    const team = side === 'home' ? setup.home : setup.guest;
+    expect(team).toHaveLength(4);
+    expect(team).toContain('X');
+    expect(keysPerTeam(setup)).toBe(3);
+    expect(validateLineup(setup, {}, PENALTY_PHASE, side, { order: team.slice(0, 3) })).toBeNull();
+    expect(validateLineup(setup, {}, PENALTY_PHASE, side, { order: team.slice(0, 4) })).toEqual({ code: 'orderCount' });
+    expect(validateLineup(setup, {}, PENALTY_PHASE, side, { order: ['X', ...team.filter((p) => p !== 'X').slice(0, 2)] })).toBeNull();
   });
 });

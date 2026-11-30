@@ -249,7 +249,7 @@ export function leagueFromRow(r: LeagueRow): LeagueSetup {
 
 /** Data ligy pro `league_setup` / `league_set_teams`: bez `at` a `penaltyFirst` (ten píše jen los). */
 export function leagueToData(s: LeagueSetup) {
-  const { at: _a, penaltyFirst: _p, ...data } = s;
+  const { at: _a, penaltyFirst: _p, keys: _k, ...data } = s;
   return data;
 }
 

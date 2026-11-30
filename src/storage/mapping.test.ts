@@ -227,6 +227,8 @@ describe('simulace ligy (migrace 34)', () => {
   it('řádky tam a zpět; `at` ligy z updated_at', () => {
     expect(leagueFromRow(league)).toEqual({ length: 'short', home: ['a'], guest: ['b'], homeCaptain: 'a', guestCaptain: 'b', at: Date.parse('2026-11-30T10:00:00Z') });
     expect(leagueToData({ ...leagueFromRow(league), penaltyFirst: 'home' })).toEqual(league.data);
+    // Počet klíčů srovnaných týmů je jen v paměti (reconcileSetup) – neukládá se.
+    expect(leagueToData({ ...leagueFromRow(league), keys: 3 })).toEqual(league.data);
     expect(lineupFromRow(lineup)).toEqual({ keys: ['b'], confirmedAt: Date.parse('2026-11-30T10:01:00Z'), by: 'b' });
     expect(lineupFromRow({ ...lineup, data: null, confirmed_at: null, by: null })).toEqual({});
     expect(lineupToData(lineupFromRow(lineup))).toEqual({ keys: ['b'] });
