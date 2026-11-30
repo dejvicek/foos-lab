@@ -41,6 +41,10 @@ export function playable(id: DisciplineId, players?: number): boolean {
   return true;
 }
 
+/** Jde disciplínu do tréninku zvolit? Úplná simulace od 4 hráčů (pod 8 se hraje zkrácená), jinak jako playable(). */
+export const selectable = (id: DisciplineId, players?: number): boolean =>
+  id === 'simFull' && players !== undefined ? players >= SIM_MIN_PLAYERS : playable(id, players);
+
 /** Kolik kol cvičení je potřeba, aby se ve dvojicích vystřídali všichni. */
 export function drillRoundsNeeded(players: number, tables: number): number {
   return Math.max(1, Math.ceil(players / (2 * tables)));

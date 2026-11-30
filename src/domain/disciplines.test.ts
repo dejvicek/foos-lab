@@ -3,7 +3,7 @@ import { applyCatalog, catalogForm, modernTemplate, validateDisciplineForm, vali
 import { catalogMins } from './disciplines';
 import { SIM_FORMATS } from './matchFormat';
 import { clubOffered, discipline, DISCIPLINES, leagueLengthOf } from './disciplines';
-import { playable, SIM_FULL_MIN_PLAYERS, SIM_MIN_PLAYERS } from './plan';
+import { playable, selectable, SIM_FULL_MIN_PLAYERS, SIM_MIN_PLAYERS } from './plan';
 import { newTraining, withTemplate } from './training';
 import { tipsOf } from './tips';
 import type { TrainingTemplate } from './catalog';
@@ -44,6 +44,10 @@ describe('ligová simulace – disciplíny', () => {
     expect(playable('simShort', 3)).toBe(false);
     expect(playable('simFull', 7)).toBe(false);
     expect(playable('simFull', 8)).toBe(true);
+    // v průvodci a šablonách jde úplná zvolit od 4 hráčů (pod 8 se hraje zkrácená)
+    expect(selectable('simFull', 7)).toBe(true);
+    expect(selectable('simFull', 3)).toBe(false);
+    expect(selectable('twoBall', 8)).toBe(false);
   });
   it('taháky', () => {
     for (const id of ['simShort', 'simFull', 'twoBall', 'fourOnFour'] as const) expect(tipsOf(id)).not.toBeNull();

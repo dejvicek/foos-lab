@@ -5,7 +5,7 @@ import { MatchFormatPicker } from './MatchFormatPicker';
 import { CountStepper, endLiner, FreeRow, GapButton, KINDS, MoveButtons, PauseRow, PlanMeter, rowHeight, SectionHead, TimeCell, KIND_TITLE, type Kind, type Span } from './PlanTable';
 import { blankTemplate, saveTemplates, templatePlan, templateTimeline, trainingTemplates, validateTemplates, type CatalogData, type TrainingTemplate } from '../../domain/catalog';
 import { catalogMins, clubOffered, DISCIPLINES, type DisciplineMins } from '../../domain/disciplines';
-import { defaultMatchRounds, DURATION_OPTIONS, playable } from '../../domain/plan';
+import { defaultMatchRounds, DURATION_OPTIONS, selectable } from '../../domain/plan';
 import { sortTrainings } from '../../domain/training';
 import type { DisciplineId, Training } from '../../domain/types';
 import { hm, RangeField } from './DisciplinePicker';
@@ -306,7 +306,7 @@ export function TemplatesEditor({
                         {roundsCell(id)}
                         {lenCell(id)}
                         <span className="tpl-total">
-                          {playable(id, players) ? `${n * (roundLen(id) + 1)} min` : <span className="tt-warn">při {players} hráčích se nehraje</span>}
+                          {selectable(id, players) ? `${n * (roundLen(id) + 1)} min` : <span className="tt-warn">při {players} hráčích se nehraje</span>}
                         </span>
                         {!brk && span && id !== lastPlayed && <GapButton name={d.name} onClick={() => setBreaks([...breaks, { after: id, min: 10 }])} />}
                         {span && endLine(span)}
@@ -336,7 +336,7 @@ export function TemplatesEditor({
               {rest.length > 0 && (
                 <ul className="tt-rows tt-more" aria-label={`Další: ${KIND_TITLE[kind]}`}>
                   {rest.map((d) => {
-                    const ok = playable(d.id, players);
+                    const ok = selectable(d.id, players);
                     const delta = ok ? totalWith(d.id) - total : 0;
                     return (
                       <li key={d.id} className="tt-row off">

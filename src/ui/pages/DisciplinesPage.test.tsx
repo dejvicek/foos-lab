@@ -312,6 +312,36 @@ describe('stránka Disciplíny', () => {
     });
   });
 
+  it('stránka ukazuje 2ball a 4 na 4 v sekci Simulace s tahákem (30. 11. 2026)', async () => {
+    window.location.hash = '#/disciplines';
+    render(<App repo={memoryRepository({ players: roster, trainings: [] })} />);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { level: 1, name: 'Disciplíny' });
+    const sims = screen.getByRole('region', { name: /^Simulace/ });
+    for (const name of ['Simulace ligy – zkrácená', 'Simulace ligy – úplná', '2ball', '4 na 4']) expect(within(sims).getByRole('listitem', { name })).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: 'Simulace ligového kola' })).toBeNull();
+    await user.click(within(row('2ball')).getByRole('button', { name: '2ball' }));
+    expect(within(within(row('2ball')).getByRole('list', { name: 'Tahák' })).getAllByRole('listitem')[0]).toHaveTextContent('2 na 2 se dvěma míčky');
+    await user.click(within(row('4 na 4')).getByRole('button', { name: '4 na 4' }));
+    expect(within(within(row('4 na 4')).getByRole('list', { name: 'Tahák' })).getAllByRole('listitem')[0]).toHaveTextContent('4 na 4, každou tyč drží jeden hráč.');
+  });
+
+  it('Šablony: obě simulace ligy s formátem BO3 / BO5 a 1× kolem; 2ball a 4 na 4 se nenabízí (30. 11. 2026)', async () => {
+    window.location.hash = '#/templates';
+    render(<App repo={memoryRepository({ players: roster, trainings: [], catalog: DEFAULT_CATALOG })} />);
+    const user = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Šablony tréninku' });
+    expect(within(form).queryByRole('checkbox', { name: 'Simulace ligového kola' })).toBeNull();
+    expect(within(form).queryByRole('checkbox', { name: '2ball' })).toBeNull();
+    expect(within(form).queryByRole('checkbox', { name: '4 na 4' })).toBeNull();
+    await user.click(within(form).getByRole('button', { name: 'Označit vše' }));
+    const list = within(form).getByRole('list', { name: 'Pořadí: Simulace' });
+    expect(within(list).getAllByText('1×')).toHaveLength(2);
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Formát zápasu: Simulace ligy – úplná' }), '5');
+    expect(within(form).getByRole('combobox', { name: 'Formát zápasu: Simulace ligy – úplná' })).toHaveValue('5');
+    expect(within(form).getByRole('combobox', { name: 'Formát zápasu: Simulace ligy – zkrácená' })).toHaveValue('3');
+  });
+
   it('Šablony bez uložených: začne jedna prázdná „Výchozí“, bez disciplín se neuloží (10. 11. 2026)', async () => {
     window.location.hash = '#/templates';
     render(<App repo={memoryRepository({ players: roster, trainings: [] })} />);

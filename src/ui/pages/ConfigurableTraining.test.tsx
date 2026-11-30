@@ -139,6 +139,24 @@ describe('konfigurovatelný trénink v UI', () => {
     expect(repo.snapshot().trainings[0].matchFormats?.simShort).toEqual({ bestOf: 5, legTo: 5, finalWinBy2: true, cap: 8 });
   });
 
+  it('průvodce nabízí simulaci ligy zkrácenou a úplnou, ne starou simulaci ligového kola ani 2ball a 4 na 4', async () => {
+    await newTraining(8, 'disc');
+    expect(screen.getByRole('checkbox', { name: 'Simulace ligy – zkrácená' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Simulace ligy – úplná' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Simulace ligového kola' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '2ball' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '4 na 4' })).toBeNull();
+    expect(screen.queryByText('Úplná simulace potřebuje 8 hráčů, hraje se zkrácená.')).toBeNull();
+  });
+
+  it('úplná simulace se 7 přítomnými: jde zvolit, průvodce upozorní, že se hraje zkrácená', async () => {
+    const { user } = await newTraining(7, 'disc');
+    const full = screen.getByRole('checkbox', { name: 'Simulace ligy – úplná' });
+    expect(full).toBeEnabled();
+    await user.click(full);
+    expect(screen.getByText('Úplná simulace potřebuje 8 hráčů, hraje se zkrácená.')).toBeInTheDocument();
+  });
+
   it('klubový trénink aspoň pro 4 hráče (12. 11. 2026): s méně dál nejde; při 4 je simulace', async () => {
     const user = userEvent.setup();
     const repo = memoryRepository({ players: players(4), trainings: [], catalog: DEFAULT_CATALOG });
