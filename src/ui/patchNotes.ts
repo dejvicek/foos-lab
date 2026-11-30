@@ -8,17 +8,27 @@ export interface PatchEntry {
   version: string;
   /** „19. 11. 2026“ */
   date: string;
-  /** Text záznamu (markdown: odstavce, odrážky, **tučně**). */
+  /** Text záznamu pro všechny (markdown: odstavce, odrážky, **tučně**). */
   body: string;
+  /** Část jen pro adminy (30. 11. 2026): od řádku `**Pro adminy**` do konce záznamu, bez nadpisu. */
+  admin?: string;
 }
 
 const HEAD = /^## (\d+\.\d+\.\d+)\s+[–-]\s+(.+?)\s*$/;
+/** Nadpis části jen pro adminy; vše pod ním až do další verze vidí jen admin. */
+export const ADMIN_HEAD = '**Pro adminy**';
 
 /** Záznamy verzí z CHANGELOG.md, v pořadí souboru (nejnovější nahoře); úvod před první verzí se vynechá. */
 export function parseChangelog(md: string): PatchEntry[] {
   const out: PatchEntry[] = [];
   let cur: { version: string; date: string; lines: string[] } | null = null;
-  const flush = () => cur && out.push({ version: cur.version, date: cur.date, body: cur.lines.join('\n').trim() });
+  const flush = () => {
+    if (!cur) return;
+    const at = cur.lines.findIndex((l) => l.trim() === ADMIN_HEAD);
+    const body = (at < 0 ? cur.lines : cur.lines.slice(0, at)).join('\n').trim();
+    const admin = at < 0 ? '' : cur.lines.slice(at + 1).join('\n').trim();
+    out.push({ version: cur.version, date: cur.date, body, ...(admin ? { admin } : {}) });
+  };
   for (const line of md.split(/\r?\n/)) {
     const m = HEAD.exec(line);
     if (m) {
@@ -28,6 +38,15 @@ export function parseChangelog(md: string): PatchEntry[] {
   }
   flush();
   return out;
+}
+
+/**
+ * Co z poznámek vidí kdo (30. 11. 2026, *pokyn uživatele*): admin vše, ostatní bez části pro adminy a bez verzí,
+ * které mají jen ji (taková verze hráči nic nového nepřináší – ani lištu „Nová verze“).
+ */
+export function notesFor(entries: PatchEntry[], admin: boolean): PatchEntry[] {
+  if (admin) return entries;
+  return entries.filter((e) => e.body).map(({ admin: _admin, ...e }) => e);
 }
 
 /** Porovnání verzí X.Y.Z po číslech: kladné = a je novější. */

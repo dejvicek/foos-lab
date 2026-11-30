@@ -1,4 +1,4 @@
-import { compareVersions, notesSince, parseChangelog } from './patchNotes';
+import { compareVersions, notesFor, notesSince, parseChangelog } from './patchNotes';
 import changelog from '../../CHANGELOG.md?raw';
 
 const md = `# Změny
@@ -58,8 +58,55 @@ describe('patch notes z CHANGELOG.md (20. 11. 2026)', () => {
     for (const x of e) {
       expect(x.version).toMatch(/^\d+\.\d+\.\d+$/);
       expect(x.date).toMatch(/^\d{1,2}\. \d{1,2}\. \d{4}$/);
-      expect(x.body.length).toBeGreaterThan(0);
+      expect(x.body.length + (x.admin?.length ?? 0)).toBeGreaterThan(0);
     }
     expect(e.map((x) => x.version)).toContain('1.0.0');
   });
 });
+
+const withAdmin = `## 1.3.0 – 14. 11. 2026
+
+Shrnutí pro všechny.
+
+- věc pro hráče
+
+**Pro adminy**
+- Šablony mají nové pole.
+
+Odstavec pro adminy.
+
+## 1.2.1 – 13. 11. 2026
+
+**Pro adminy**
+- jen adminská oprava
+
+## 1.2.0 – 12. 11. 2026
+
+**Pro admina**
+- starší nadpis zůstává pro všechny
+`;
+
+describe('část „Pro adminy“ jen pro adminy (30. 11. 2026)', () => {
+  it('od řádku **Pro adminy** do konce záznamu je část pro adminy, zbytek pro všechny', () => {
+    const e = parseChangelog(withAdmin);
+    expect(e[0].body).toBe('Shrnutí pro všechny.\n\n- věc pro hráče');
+    expect(e[0].admin).toBe('- Šablony mají nové pole.\n\nOdstavec pro adminy.');
+    expect(e[1].body).toBe('');
+    expect(e[1].admin).toBe('- jen adminská oprava');
+    // jiný nadpis (starší „Pro admina“) je obyčejná skupina pro všechny
+    expect(e[2].body).toBe('**Pro admina**\n- starší nadpis zůstává pro všechny');
+    expect(e[2].admin).toBeUndefined();
+  });
+
+  it('hráč: bez části pro adminy a bez verzí, které jsou jen pro adminy; admin vidí vše', () => {
+    const e = parseChangelog(withAdmin);
+    const players = notesFor(e, false);
+    expect(players.map((x) => x.version)).toEqual(['1.3.0', '1.2.0']);
+    expect(players[0].admin).toBeUndefined();
+    expect(notesFor(e, true)).toEqual(e);
+    // lišta „Nová verze“ se hráči kvůli verzi jen pro adminy neukáže
+    expect(notesSince(notesFor(e, false), '1.2.0', '1.2.1')).toEqual([]);
+    expect(notesSince(notesFor(e, true), '1.2.0', '1.2.1').map((x) => x.version)).toEqual(['1.2.1']);
+  });
+});
+

@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import changelog from '../../../CHANGELOG.md?raw';
 import { APP_VERSION } from '../../storage/appVersion';
-import { parseChangelog, type PatchEntry } from '../patchNotes';
+import { notesFor, parseChangelog, type PatchEntry } from '../patchNotes';
 
 /** Všechny vydané verze z CHANGELOG.md (nejnovější nahoře). */
 export const PATCH_NOTES: PatchEntry[] = parseChangelog(changelog);
@@ -30,9 +30,31 @@ function blocks(md: string): { lead: string | null; rest: Block[] } {
   return { lead, rest: lead ? out.slice(1) : out };
 }
 
+function BlockList({ items }: { items: Block[] }) {
+  return items.map((b, i) =>
+    b.kind === 'p' ? (
+      <p key={i}>{inline(b.text)}</p>
+    ) : (
+      <Fragment key={i}>
+        {b.title && <h3>{b.title}</h3>}
+        {b.items.length > 0 && (
+          <ul>
+            {b.items.map((it, j) => (
+              <li key={j}>{inline(it)}</li>
+            ))}
+          </ul>
+        )}
+      </Fragment>
+    ),
+  );
+}
+
 function Entry({ e, fresh, initiallyOpen }: { e: PatchEntry; fresh: boolean; initiallyOpen: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
   const { lead, rest } = blocks(e.body);
+  // Část jen pro adminy (30. 11. 2026): celá v podrobnostech, pod nadpisem „Pro adminy“.
+  const admin = e.admin ? blocks(e.admin) : null;
+  const adminBlocks = admin ? [...(admin.lead ? [{ kind: 'p', text: admin.lead } as Block] : []), ...admin.rest] : [];
   const current = e.version === APP_VERSION;
   const id = `pn-${e.version.replace(/\./g, '-')}`;
   return (
@@ -44,25 +66,16 @@ function Entry({ e, fresh, initiallyOpen }: { e: PatchEntry; fresh: boolean; ini
         {fresh && !current && <span className="pn-flag">Nové pro tebe</span>}
       </h2>
       {lead && <p className="pn-lead">{inline(lead)}</p>}
-      {rest.length > 0 && (
+      {rest.length + adminBlocks.length > 0 && (
         <>
           {open && (
             <div id={`${id}-body`} className="pn-body">
-              {rest.map((b, i) =>
-                b.kind === 'p' ? (
-                  <p key={i}>{inline(b.text)}</p>
-                ) : (
-                  <Fragment key={i}>
-                    {b.title && <h3>{b.title}</h3>}
-                    {b.items.length > 0 && (
-                      <ul>
-                        {b.items.map((it, j) => (
-                          <li key={j}>{inline(it)}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </Fragment>
-                ),
+              <BlockList items={rest} />
+              {adminBlocks.length > 0 && (
+                <div className="pn-admin">
+                  <h3>Pro adminy</h3>
+                  <BlockList items={adminBlocks} />
+                </div>
               )}
             </div>
           )}
@@ -80,7 +93,9 @@ function Entry({ e, fresh, initiallyOpen }: { e: PatchEntry; fresh: boolean; ini
  * v rozpisu, nejnovější nahoře. Běžící verze má plný zlatý uzel (bez štítku); verze, které zařízení ještě nevidělo, jsou
  * „Nové pro tebe“ a rozbalené, starší jen se shrnutím.
  */
-export function PatchNotesPage({ entries = PATCH_NOTES, fresh = [] }: { entries?: PatchEntry[]; fresh?: string[] }) {
+export function PatchNotesPage({ entries: all = PATCH_NOTES, fresh = [], admin = false }: { entries?: PatchEntry[]; fresh?: string[]; admin?: boolean }) {
+  // Část „Pro adminy“ jen skutečnému adminovi, který se nedívá jako jiná role / hráč (30. 11. 2026).
+  const entries = notesFor(all, admin);
   return (
     <section className="pn-page" aria-labelledby="pn-title">
       <header className="pn-top">

@@ -33,7 +33,7 @@ import { TrainingsProvider } from './records';
 import { PlayersProvider } from './components/Avatar';
 import { TrainingRecap } from './components/TrainingRecap';
 import { PATCH_NOTES, PatchNotesPage } from './components/PatchNotes';
-import { compareVersions, notesSince } from './patchNotes';
+import { compareVersions, notesFor, notesSince } from './patchNotes';
 import { APP_VERSION } from '../storage/appVersion';
 import type { SeenVersionStore } from '../storage/prefs';
 
@@ -93,7 +93,7 @@ export function App({
     return (
       <main className="page pn-public">
         <AuthHeader />
-        <PatchNotesPage />
+        <PatchNotesPage entries={PATCH_NOTES} />
         <button type="button" onClick={() => (window.location.hash = '#/trainings')}>
           Přihlásit se
         </button>
@@ -159,21 +159,6 @@ function SignedIn({
   const snapshot = useMemo(() => (me.playerId ? snapshotFor?.(me.playerId) : undefined), [snapshotFor, me.playerId]);
   const store = useAppState(repo, { outbox, snapshot });
   const version = useAppVersion(latestVersion);
-  // Po aktualizaci jednou: lišta „Nová verze“ s odkazem na Co je nového (20. 11. 2026). Verze, které zařízení
-  // ještě nevidělo, zůstanou na stránce označené „Nové pro tebe“ do zavření appky.
-  const [news, setNews] = useState(() => {
-    const seen = seenVersion?.load() ?? null;
-    const fresh = seenVersion ? notesSince(PATCH_NOTES, seen, APP_VERSION).map((e) => e.version) : [];
-    return { seen, fresh, banner: fresh.length > 0 };
-  });
-  const ackNews = () => {
-    seenVersion?.save(APP_VERSION);
-    setNews((n) => (n.banner ? { ...n, banner: false } : n));
-  };
-  useEffect(() => {
-    // Nic k ukázání (vývojová verze bez záznamu): verze se jen zapamatuje.
-    if (seenVersion && !news.fresh.length && (news.seen === null || compareVersions(APP_VERSION, news.seen) > 0)) seenVersion.save(APP_VERSION);
-  }, [seenVersion, news]);
   // Organizátor podle soupisky – když ho admin nastaví / odebere, platí to hned (10. 11. 2026).
   const realViewer = viewerOf(me.playerId, me.isAdmin, store.data.players);
   // Admin se může dívat jako organizátor / hráč (23. 11. 2026) nebo konkrétní hráč (30. 11. 2026): jen zobrazení,
@@ -185,6 +170,23 @@ function SignedIn({
   };
   const viewer = viewerAs(realViewer, viewAs, store.data.players);
   const shownViewAs = realViewer.isAdmin ? effectiveViewAs(viewAs, store.data.players) : 'admin';
+  // Po aktualizaci jednou: lišta „Nová verze“ s odkazem na Co je nového (20. 11. 2026). Verze, které zařízení
+  // ještě nevidělo, zůstanou na stránce označené „Nové pro tebe“ do zavření appky. Část „Pro adminy“ (30. 11. 2026)
+  // jen adminovi v pohledu admina: verze jen s ní hráči lištu neukáže.
+  const [news, setNews] = useState(() => ({ seen: seenVersion?.load() ?? null, banner: true }));
+  const adminNotes = viewer.isAdmin;
+  const fresh = useMemo(() => (seenVersion ? notesSince(notesFor(PATCH_NOTES, adminNotes), news.seen, APP_VERSION).map((e) => e.version) : []), [seenVersion, news.seen, adminNotes]);
+  // Co by viděl skutečný účet: admin v pohledu hráče si adminské novinky nechá na návrat do pohledu admina.
+  const freshForAccount = useMemo(() => (seenVersion ? notesSince(notesFor(PATCH_NOTES, realViewer.isAdmin), news.seen, APP_VERSION).length : 0), [seenVersion, news.seen, realViewer.isAdmin]);
+  const showNews = news.banner && fresh.length > 0;
+  const ackNews = () => {
+    seenVersion?.save(APP_VERSION);
+    setNews((n) => (n.banner ? { ...n, banner: false } : n));
+  };
+  useEffect(() => {
+    // Nic k ukázání (vývojová verze bez záznamu): verze se jen zapamatuje.
+    if (seenVersion && !freshForAccount && (news.seen === null || compareVersions(APP_VERSION, news.seen) > 0)) seenVersion.save(APP_VERSION);
+  }, [seenVersion, news.seen, freshForAccount]);
   const viewAsPlayers = useMemo(
     () =>
       store.data.players
@@ -202,7 +204,7 @@ function SignedIn({
   const [route, navigate] = useHashRoute();
   // Otevřená stránka Co je nového = poznámky viděné (lišta zmizí, označení „Nové pro tebe“ zůstane).
   useEffect(() => {
-    if (route.page === 'patch-notes' && news.banner) ackNews();
+    if (route.page === 'patch-notes' && showNews) ackNews();
   });
   const [prefs, setPrefsState] = useState<UiPrefs>(loadPrefs);
   const setPrefs = (p: UiPrefs) => {
@@ -302,7 +304,7 @@ function SignedIn({
       noLive
     );
   else if (route.page === 'disciplines') body = <DisciplinesPage store={store} admin={viewer.isAdmin} />;
-  else if (route.page === 'patch-notes') body = <PatchNotesPage fresh={news.fresh} />;
+  else if (route.page === 'patch-notes') body = <PatchNotesPage entries={PATCH_NOTES} fresh={fresh} admin={viewer.isAdmin} />;
   else if (route.page === 'templates') body = <TemplatesPage store={store} admin={viewer.isAdmin} />;
   else if (route.page === 'ladder') body = <LadderPage store={store} prefs={prefs} setPrefs={setPrefs} navigate={navigate} me={viewer.playerId} />;
   else if (route.page === 'player') body = <PlayerPage store={store} id={route.id} focus={route.focus} prefs={prefs} navigate={navigate} me={viewer.playerId} admin={viewer.isAdmin} />;
@@ -340,7 +342,7 @@ function SignedIn({
       />
       {/* Pauza běžícího tréninku, kterého se účastním: lišta na všech stránkách (27. 11. 2026, varianta C). */}
       <PauseBanner training={active?.training ?? null} />
-      {news.banner && route.page !== 'patch-notes' && (
+      {showNews && route.page !== 'patch-notes' && (
         <div className="update-banner news-banner" role="status">
           Appka má novou verzi {APP_VERSION}.{' '}
           <button type="button" className="ghost banner-ok" onClick={() => navigate({ page: 'patch-notes' })}>
