@@ -97,6 +97,19 @@ export function reconcileSetup(s: LeagueSetup, attendees: PlayerId[]): LeagueSet
   return { ...s, home, guest, keys };
 }
 
+/**
+ * Neplatné týmy ligy (30. 11. 2026, zrcadlí league_teams_ok v databázi): prázdný tým, kapitán mimo svůj tým,
+ * hráč v obou týmech, hráč mimo přítomné. Null = v pořádku.
+ */
+export function leagueTeamsProblem(s: Pick<LeagueSetup, 'home' | 'guest' | 'homeCaptain' | 'guestCaptain'>, attendees: PlayerId[]): string | null {
+  if (!s.home.length || !s.guest.length) return 'prázdný tým';
+  if (!s.home.includes(s.homeCaptain) || !s.guest.includes(s.guestCaptain)) return 'kapitán mimo svůj tým';
+  if (s.home.some((p) => s.guest.includes(p))) return 'hráč v obou týmech';
+  const present = new Set(attendees);
+  if ([...s.home, ...s.guest].some((p) => !present.has(p))) return 'hráč mimo přítomné';
+  return null;
+}
+
 export const keyLabel = (side: LeagueSide, i: number): string => (side === 'home' ? 'ABCD'[i] : String(i + 1));
 
 export const lineupKey = (phaseId: string, side: LeagueSide): string => `${phaseId}|${side}`;

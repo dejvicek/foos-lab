@@ -204,7 +204,7 @@ describe('simulace ligy (migrace 34)', () => {
   const lineup = { keys: ['a', 'b'] };
   const fresh = async () => {
     const repo = memoryRepository();
-    await repo.saveTraining(t);
+    await repo.saveTraining({ ...t, attendees: ['a', 'b', 'c', 'd', 'e', 'f'] });
     return repo;
   };
   const shot = (seq: number, id = `s${seq}`) => ({ id, leg: 1, seq, shooter: 'a', keeper: 'd', goal: true, at: seq });
@@ -272,6 +272,32 @@ describe('simulace ligy (migrace 34)', () => {
     expect(changed).toMatchObject({ homeCaptain: 'b', penaltyFirst: 'home' });
     await repo.saveLineup('t1', '1-2', 'guest', { keys: ['d', 'e'] }, true);
     await expect(repo.setLeagueTeams('t1', setup)).rejects.toMatchObject({ permanent: true });
+  });
+
+  describe('neplatné týmy odmítne jako databáze (22023)', () => {
+    const bad: [string, Partial<typeof setup>][] = [
+      ['kapitán domácích mimo domácí', { homeCaptain: 'd' }],
+      ['kapitán hostů mimo hosty', { guestCaptain: 'a' }],
+      ['hráč v obou týmech', { guest: ['d', 'e', 'c'] }],
+      ['prázdný tým', { guest: [], guestCaptain: '' }],
+      ['hráč mimo přítomné', { home: ['a', 'b', 'c', 'x'] }],
+    ];
+    it.each(bad)('setupLeague: %s', async (_, over) => {
+      const repo = await fresh();
+      await expect(repo.setupLeague('t1', { ...setup, ...over })).rejects.toMatchObject({ permanent: true, code: '22023' });
+      expect(repo.snapshot().trainings[0].league).toBeUndefined();
+    });
+    it.each(bad)('setLeagueTeams: %s', async (_, over) => {
+      const repo = await fresh();
+      await repo.setupLeague('t1', setup);
+      await expect(repo.setLeagueTeams('t1', { ...setup, ...over })).rejects.toMatchObject({ permanent: true, code: '22023' });
+      expect(repo.snapshot().trainings[0].league).toMatchObject({ home: ['a', 'b', 'c'], guest: ['d', 'e', 'f'] });
+    });
+    it('uložená liga se při dalším setupLeague vrátí i s neplatnými daty (první zápis platí)', async () => {
+      const repo = await fresh();
+      await repo.setupLeague('t1', setup);
+      await expect(repo.setupLeague('t1', { ...setup, homeCaptain: 'd' })).resolves.toMatchObject({ homeCaptain: 'a' });
+    });
   });
 
   it('tapPenalty: stejné místo i ID dvakrát = jedna střela; bez losu a potvrzených pořadí nejde', async () => {

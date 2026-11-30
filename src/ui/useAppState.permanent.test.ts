@@ -22,7 +22,7 @@ describe('useAppState – trvalá chyba zápisu', () => {
 
 describe('useAppState – střela rozstřelu přepsaná z jiného zařízení', () => {
   it('místo obsazené cizí střelou: ťuknutí se neztratí potichu, ukáže se chyba a data se dorovnají', async () => {
-    const t = { id: 't1', date: '2026-11-30', startTime: '18:00', soloResults: {}, simSplit: 'order', simTeams: null, format: 'custom', durationMin: 120, plan: {}, lockedRounds: [], mode: 'team', tables: 2, attendees: [], scores: {} } as unknown as Training;
+    const t = { id: 't1', date: '2026-11-30', startTime: '18:00', soloResults: {}, simSplit: 'order', simTeams: null, format: 'custom', durationMin: 120, plan: {}, lockedRounds: [], mode: 'team', tables: 2, attendees: ['a', 'd'], scores: {} } as unknown as Training;
     const repo = memoryRepository({ players: [], trainings: [t] });
     const setup = { length: 'short' as const, home: ['a'], guest: ['d'], homeCaptain: 'a', guestCaptain: 'd', at: 1 };
     await repo.setupLeague('t1', setup);

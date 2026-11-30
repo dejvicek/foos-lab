@@ -7,6 +7,8 @@
 -- Zapisuje se jen přes funkce níže (každá jde bezpečně opakovat), čte každý přihlášený jako play_times.
 --  - league_setup: první zápis platí, další vrátí uložený řádek (smí přítomný, zakladatel, admin).
 --  - league_set_teams: přeskládání týmů – zakladatel / admin, jen dokud není žádná sestava potvrzená.
+--  - Obě odmítnou (22023) neplatné týmy (league_teams_ok): prázdný tým, kapitán mimo svůj tým, hráč v obou
+--    týmech, hráč mimo přítomné tréninku. Uložený řádek league_setup vrátí bez kontroly (první zápis platí).
 --  - league_penalty_first: los, kdo začíná penalty – zapíše se jen poprvé.
 --  - save_lineup: kapitán své strany (jen když trénuje), zakladatel, admin. Pořadí psaní: hosté potvrdí první,
 --    domácí až po nich; ve fázi s volbou disciplíny (ID '3-4', '4', '5' – jediné fáze s volbou v úplné
@@ -98,6 +100,26 @@ $$;
 
 -- ── Liga ──
 
+-- Platné týmy (zrcadlí leagueTeamsProblem v src/domain/league.ts): oba neprázdné, kapitán ve svém týmu,
+-- nikdo v obou týmech, všichni přítomní tréninku.
+create or replace function public.league_teams_ok(p_training uuid, p_data jsonb) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case
+    when jsonb_typeof(p_data -> 'home') = 'array' and jsonb_typeof(p_data -> 'guest') = 'array'
+     and jsonb_typeof(p_data -> 'homeCaptain') = 'string' and jsonb_typeof(p_data -> 'guestCaptain') = 'string'
+    then jsonb_array_length(p_data -> 'home') > 0 and jsonb_array_length(p_data -> 'guest') > 0
+     and (p_data -> 'home') ? (p_data ->> 'homeCaptain')
+     and (p_data -> 'guest') ? (p_data ->> 'guestCaptain')
+     and not exists (select 1 from jsonb_array_elements(p_data -> 'home') h(v) where (p_data -> 'guest') @> jsonb_build_array(h.v))
+     and not exists (
+       select 1 from (select v from jsonb_array_elements(p_data -> 'home') h(v)
+                      union all select v from jsonb_array_elements(p_data -> 'guest') g(v)) m
+        where jsonb_typeof(m.v) <> 'string'
+           or not exists (select 1 from public.trainings t
+                           where t.id = p_training and (m.v #>> '{}') = any (t.attendees::text[])))
+    else false end
+$$;
+
 create or replace function public.league_setup(p_training uuid, p_data jsonb) returns public.sim_league
 language plpgsql security definer set search_path = public as $$
 declare
@@ -108,6 +130,11 @@ begin
   end if;
   if jsonb_typeof(p_data) is distinct from 'object' or not p_data ?& array['length', 'home', 'guest', 'homeCaptain', 'guestCaptain'] then
     raise exception 'Neplatné nastavení ligy' using errcode = '22023';
+  end if;
+  select * into res from public.sim_league where training_id = p_training;
+  if found then return res; end if;
+  if not public.league_teams_ok(p_training, p_data) then
+    raise exception 'Neplatné týmy ligy' using errcode = '22023';
   end if;
   insert into public.sim_league (training_id, data) values (p_training, p_data - 'at' - 'penaltyFirst')
   on conflict (training_id) do nothing;
@@ -129,6 +156,9 @@ begin
   perform 1 from public.sim_league where training_id = p_training for update;
   if exists (select 1 from public.sim_lineups where training_id = p_training and confirmed_at is not null) then
     raise exception 'Po potvrzení první sestavy už týmy měnit nejde' using errcode = '42501';
+  end if;
+  if not public.league_teams_ok(p_training, p_data) then
+    raise exception 'Neplatné týmy ligy' using errcode = '22023';
   end if;
   insert into public.sim_league (training_id, data) values (p_training, p_data - 'at' - 'penaltyFirst')
   on conflict (training_id) do update
@@ -247,6 +277,8 @@ begin
                             where l.training_id = p_training order by l.leg desc, l.seq desc limit 1);
 end $$;
 
+-- Kontrola týmů jen uvnitř funkcí ligy.
+revoke execute on function public.league_teams_ok(uuid, jsonb) from public, anon, authenticated;
 revoke execute on function
   public.league_setup(uuid, jsonb), public.league_set_teams(uuid, jsonb), public.league_penalty_first(uuid, text),
   public.save_lineup(uuid, text, text, jsonb, boolean),

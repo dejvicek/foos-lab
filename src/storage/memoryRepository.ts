@@ -1,7 +1,7 @@
 import { isEmptyScore } from '../domain/training';
 import { StorageError } from './errors';
 import { penaltyStatus } from '../domain/lineup';
-import { lineupKey } from '../domain/league';
+import { leagueTeamsProblem, lineupKey } from '../domain/league';
 import { lastShot } from '../domain/penalty';
 import type { GameEvent, LeagueSetup, Lineup, PenaltyShot, PlayTime, Score, Training } from '../domain/types';
 import { markReady } from '../domain/queue';
@@ -71,6 +71,11 @@ export function memoryRepository(
     return t;
   };
   const denied = (why: string) => new StorageError(`Zápis odmítnut: ${why}`, true, 'server změnu odmítl');
+  /** Jako league_teams_ok v databázi: neplatné týmy = 22023. */
+  const checkTeams = (t: Training, s: LeagueSetup) => {
+    const why = leagueTeamsProblem(s, t.attendees);
+    if (why) throw new StorageError(`Neplatné týmy ligy: ${why}`, true, 'neplatná hodnota', '22023');
+  };
   const listeners = new Set<RemoteHandlers>();
   const fanOut: RemoteHandlers = {
     score: (...a) => listeners.forEach((l) => l.score(...a)),
@@ -282,6 +287,7 @@ export function memoryRepository(
       write(() => {
         const t = trainingOr(trainingId);
         if (!t.league) {
+          checkTeams(t, s);
           // První zápis vyhrává; los píše jen setPenaltyFirst, čas je z úložiště (jako updated_at v databázi).
           const { penaltyFirst: _p, keys: _k, ...rest } = copy(s);
           t.league = { ...rest, at: Date.now() };
@@ -291,6 +297,7 @@ export function memoryRepository(
       write(() => {
         const t = trainingOr(trainingId);
         if (Object.values(t.lineups ?? {}).some((l) => l.confirmedAt != null)) throw denied('týmy už nejdou měnit, sestava je potvrzená');
+        checkTeams(t, s);
         const keep = t.league?.penaltyFirst;
         const { penaltyFirst: _p, keys: _k, ...rest } = copy(s);
         t.league = { ...rest, ...(keep ? { penaltyFirst: keep } : {}) };

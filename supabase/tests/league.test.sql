@@ -20,8 +20,16 @@ update public.trainings set attendees = attendees || array[:X::uuid, :Y::uuid] w
 
 set local role authenticated;
 
--- ── Založení ligy: první zápis platí ──────────────────────
+-- ── Neplatné týmy se neuloží (22023): kapitán mimo tým, překryv, prázdný tým, hráč mimo přítomné ──
 select t.as_player(:X);
+select t.fails('založení: kapitán domácích mimo domácí', format('select public.league_setup(%L, %L)', :T, jsonb_set(:S1::jsonb, '{homeCaptain}', '"10000000-0000-0000-0000-000000000004"')), '22023');
+select t.fails('založení: kapitán hostů mimo hosty', format('select public.league_setup(%L, %L)', :T, jsonb_set(:S1::jsonb, '{guestCaptain}', '"10000000-0000-0000-0000-000000000005"')), '22023');
+select t.fails('založení: hráč v obou týmech', format('select public.league_setup(%L, %L)', :T, jsonb_set(:S1::jsonb, '{guest}', '["10000000-0000-0000-0000-000000000004", "10000000-0000-0000-0000-000000000005"]')), '22023');
+select t.fails('založení: prázdný tým', format('select public.league_setup(%L, %L)', :T, jsonb_set(jsonb_set(:S1::jsonb, '{guest}', '[]'), '{guestCaptain}', '""')), '22023');
+select t.fails('založení: hráč mimo přítomné', format('select public.league_setup(%L, %L)', :T, jsonb_set(:S1::jsonb, '{home}', '["10000000-0000-0000-0000-000000000003", "10000000-0000-0000-0000-000000000005", "10000000-0000-0000-0000-000000000002"]')), '22023');
+select t.eq('neplatné týmy ligu nezaloží', (select count(*) from public.sim_league where training_id = :T), 0::bigint);
+
+-- ── Založení ligy: první zápis platí ──────────────────────
 select t.eq('přítomný založí ligu', (select r.data -> 'home' ->> 0 from public.league_setup(:T, :S1) r), '10000000-0000-0000-0000-000000000003');
 select t.eq('čas z telefonu se do dat neukládá', (select data ? 'at' from public.sim_league where training_id = :T), false);
 select t.as_player(:B);
@@ -33,6 +41,12 @@ select t.fails('přímý insert do sim_lineups ne', $q$insert into public.sim_li
 -- ── Týmy mění jen zakladatel / admin, dokud není nic potvrzené ──
 select t.fails('kapitán týmy nemění', $q$select public.league_set_teams('20000000-0000-0000-0000-000000000001', '{"length": "short", "home": [], "guest": [], "homeCaptain": "10000000-0000-0000-0000-000000000003", "guestCaptain": "10000000-0000-0000-0000-000000000004"}')$q$, '42501');
 select t.as_player(:ORG);
+select t.fails('týmy: kapitán domácích mimo domácí', format('select public.league_set_teams(%L, %L)', :T, jsonb_set(:S1::jsonb, '{homeCaptain}', '"10000000-0000-0000-0000-000000000006"')), '22023');
+select t.fails('týmy: kapitán hostů mimo hosty', format('select public.league_set_teams(%L, %L)', :T, jsonb_set(:S1::jsonb, '{guestCaptain}', '"10000000-0000-0000-0000-000000000003"')), '22023');
+select t.fails('týmy: hráč v obou týmech', format('select public.league_set_teams(%L, %L)', :T, jsonb_set(:S1::jsonb, '{home}', '["10000000-0000-0000-0000-000000000003", "10000000-0000-0000-0000-000000000005", "10000000-0000-0000-0000-000000000006"]')), '22023');
+select t.fails('týmy: prázdný tým', format('select public.league_set_teams(%L, %L)', :T, jsonb_set(jsonb_set(:S1::jsonb, '{home}', '[]'), '{homeCaptain}', '""')), '22023');
+select t.fails('týmy: hráč mimo přítomné', format('select public.league_set_teams(%L, %L)', :T, jsonb_set(:S1::jsonb, '{guest}', '["10000000-0000-0000-0000-000000000004", "10000000-0000-0000-0000-000000000006", "10000000-0000-0000-0000-000000000001"]')), '22023');
+select t.eq('neplatné týmy nic nezmění', (select data -> 'home' from public.sim_league where training_id = :T), (:S1::jsonb) -> 'home');
 select t.eq('zakladatel přeskládá týmy',
   (select r.data -> 'home' ->> 0 from public.league_set_teams(:T, jsonb_set(:S1::jsonb, '{home}', '["10000000-0000-0000-0000-000000000005", "10000000-0000-0000-0000-000000000003"]')) r),
   '10000000-0000-0000-0000-000000000005');
