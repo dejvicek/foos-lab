@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useTheme } from '../theme';
 import { toHash, type Route } from '../useHashRoute';
 import { Avatar, initialOf } from './Avatar';
-import type { ViewAs } from '../../domain/my';
+import type { ViewAs, ViewAsRole } from '../../domain/my';
 
 /** Ikony záložek (i v Návodu – stejné jako v appce). */
 export const NAV_ICONS: Record<string, ReactNode> = {
@@ -81,12 +81,18 @@ export function MainNav({
   realAdmin = admin,
   viewAs = 'admin',
   onViewAs,
+  viewAsPlayers = [],
+  realName = null,
   running = null,
 }: {
   /** Skutečný admin (podmenu Administrace), i když se zrovna dívá jako jiná role (23. 11. 2026). */
   realAdmin?: boolean;
   viewAs?: ViewAs;
   onViewAs?(v: ViewAs): void;
+  /** Aktivní hráči soupisky pro „Zobrazit jako hráč…“ (30. 11. 2026). */
+  viewAsPlayers?: ViewAsCandidate[];
+  /** Jméno skutečně přihlášeného admina, když se dívá jako jiný hráč (myName je pak jméno toho hráče). */
+  realName?: string | null;
   /** Probíhající trénink: „Tréninky“ ho rovnou otevře (19. 11. 2026); záložka Živě zrušena. */
   running?: string | null;
   route: Route;
@@ -146,26 +152,39 @@ export function MainNav({
             </a>
             <VersionTag />
           </span>
-          {/* Pohled jako jiná role (23. 11. 2026): nenápadný štítek vedle účtu místo pruhu přes celou šířku; ťuknutí vrátí admina. */}
+          {/* Pohled jako jiná role (23. 11. 2026) / hráč (30. 11. 2026): štítek vedle účtu místo pruhu přes celou šířku; ťuknutí vrátí admina. */}
           {realAdmin && viewAs !== 'admin' && onViewAs && (
             <button
               type="button"
-              className="viewas-chip"
+              className={typeof viewAs === 'string' ? 'viewas-chip' : 'viewas-chip viewas-player'}
               title="Zpět na pohled admina"
-              aria-label={`Pohled: ${viewAs === 'player' ? 'hráč' : 'organizátor'} – zpět na admina`}
+              aria-label={`Pohled: ${typeof viewAs === 'string' ? ROLE_LOWER[viewAs] : viewAsName(viewAs, viewAsPlayers)} – zpět na admina`}
               onClick={() => onViewAs('admin')}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z" />
                 <circle cx="12" cy="12" r="2.6" />
               </svg>
-              <span>{viewAs === 'player' ? 'Hráč' : 'Organizátor'}</span>
+              <span className="viewas-label">{typeof viewAs === 'string' ? ROLE_LABEL[viewAs] : `Jako ${viewAsName(viewAs, viewAsPlayers)}`}</span>
               <span className="viewas-x" aria-hidden="true">
                 ×
               </span>
             </button>
           )}
-          <AccountMenu name={myName ?? 'Účet'} myId={myId} admin={admin} realAdmin={realAdmin} viewAs={viewAs} onViewAs={onViewAs} templatesActive={route.page === 'templates'} navigate={navigate} onChangePassword={onChangePassword} onSignOut={onSignOut} />
+          <AccountMenu
+            name={myName ?? 'Účet'}
+            myId={myId}
+            realName={realName}
+            admin={admin}
+            realAdmin={realAdmin}
+            viewAs={viewAs}
+            onViewAs={onViewAs}
+            viewAsPlayers={viewAsPlayers}
+            templatesActive={route.page === 'templates'}
+            navigate={navigate}
+            onChangePassword={onChangePassword}
+            onSignOut={onSignOut}
+          />
         </span>
       )}
     </nav>
@@ -178,19 +197,41 @@ export function MainNav({
  * Na telefonu vyjede zespodu.
  * Zavře se výběrem, Escem nebo klepnutím mimo; přepnutí režimu menu nechá otevřené, ať je změna vidět.
  */
-const VIEW_AS: [ViewAs, string][] = [
+const VIEW_AS: [ViewAsRole, string][] = [
   ['admin', 'Admin'],
   ['organizer', 'Organizátor'],
   ['player', 'Hráč'],
 ];
+const ROLE_LABEL: Record<ViewAsRole, string> = { admin: 'Admin', organizer: 'Organizátor', player: 'Hráč' };
+const ROLE_LOWER: Record<ViewAsRole, string> = { admin: 'admin', organizer: 'organizátor', player: 'hráč' };
+
+/** Hráč do výběru „Zobrazit jako hráč…“. */
+export interface ViewAsCandidate {
+  id: string;
+  name: string;
+  organizer?: boolean;
+}
+
+const viewAsName = (as: { player: string }, players: ViewAsCandidate[]) => players.find((p) => p.id === as.player)?.name ?? 'hráč';
+
+/** Hledání bez ohledu na velikost písmen a diakritiku („cen“ najde Čeněk). */
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Kdo se dívá (pod jménem v menu). */
+function whoLine(viewAs: ViewAs, players: ViewAsCandidate[]): string {
+  if (viewAs === 'admin') return 'admin';
+  return `admin · jako ${typeof viewAs === 'string' ? ROLE_LOWER[viewAs] : viewAsName(viewAs, players)}`;
+}
 
 function AccountMenu({
   name,
   myId,
+  realName = null,
   admin,
   realAdmin = admin,
   viewAs = 'admin',
   onViewAs,
+  viewAsPlayers = [],
   templatesActive,
   navigate,
   onChangePassword,
@@ -198,16 +239,20 @@ function AccountMenu({
 }: {
   name: string;
   myId: string | null;
+  realName?: string | null;
   admin: boolean;
   realAdmin?: boolean;
   viewAs?: ViewAs;
   onViewAs?(v: ViewAs): void;
+  viewAsPlayers?: ViewAsCandidate[];
   templatesActive: boolean;
   navigate(r: Route): void;
   onChangePassword?(): void;
   onSignOut?(): void;
 }) {
   const [open, setOpen] = useState(false);
+  // Výběr hráče pro „Zobrazit jako hráč…“ (30. 11. 2026) – v menu místo jeho položek; nové otevření menu začne od položek.
+  const [picking, setPicking] = useState(false);
   // Poloha menu na notebooku (pod tlačítkem, zarovnané vpravo); menu je v portálu, mimo lištu, ať nepřebírá její styly.
   const [at, setAt] = useState<{ top: number; right: number } | null>(null);
   const [theme, toggleTheme] = useTheme();
@@ -216,6 +261,7 @@ function AccountMenu({
   const toggle = () => {
     const r = box.current?.getBoundingClientRect();
     if (r) setAt({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
+    setPicking(false);
     setOpen(!open);
   };
   useEffect(() => {
@@ -258,59 +304,117 @@ function AccountMenu({
         <>
           <span className="acct-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
           <span className="acct-menu" role="menu" aria-label="Účet" ref={menu} style={at ? ({ '--acct-top': `${at.top}px`, '--acct-right': `${at.right}px` } as CSSProperties) : undefined}>
-            <span className="acct-who">
-              <b>{name}</b>
-              {realAdmin && <span>{viewAs === 'admin' ? 'admin' : `admin · jako ${viewAs === 'player' ? 'hráč' : 'organizátor'}`}</span>}
+            <span className={typeof viewAs === 'string' ? 'acct-who' : 'acct-who long'}>
+              <b>{typeof viewAs === 'string' ? name : (realName ?? name)}</b>
+              {realAdmin && <span>{whoLine(viewAs, viewAsPlayers)}</span>}
             </span>
-            {myId && (
-              <button type="button" role="menuitem" onClick={pick(() => navigate({ page: 'player', id: myId }))}>
-                Můj profil
+            {picking ? (
+              <PlayerPicker
+                players={viewAsPlayers}
+                current={typeof viewAs === 'string' ? null : viewAs.player}
+                onBack={() => setPicking(false)}
+                onPick={(id) => pick(() => onViewAs?.({ player: id }))()}
+              />
+            ) : (
+              <>
+              {myId && (
+                <button type="button" role="menuitem" onClick={pick(() => navigate({ page: 'player', id: myId }))}>
+                  Můj profil
+                </button>
+              )}
+              <button type="button" role="menuitem" onClick={pick(() => navigate({ page: 'guide' }))}>
+                Návod
               </button>
-            )}
-            <button type="button" role="menuitem" onClick={pick(() => navigate({ page: 'guide' }))}>
-              Návod
-            </button>
-            <button type="button" role="menuitemcheckbox" aria-checked={theme === 'dark'} onClick={toggleTheme}>
-              Tmavý režim
-              <span className={theme === 'dark' ? 'acct-switch on' : 'acct-switch'} aria-hidden="true" />
-            </button>
-            {realAdmin && (
-              <span className="acct-admin" role="group" aria-label="Administrace">
-                <span className="acct-sep" aria-hidden="true" />
-                <span className="acct-sec">Administrace</span>
-                {admin && (
-                  <button type="button" role="menuitem" onClick={pick(() => navigate({ page: 'templates' }))}>
-                    Šablony
+              <button type="button" role="menuitemcheckbox" aria-checked={theme === 'dark'} onClick={toggleTheme}>
+                Tmavý režim
+                <span className={theme === 'dark' ? 'acct-switch on' : 'acct-switch'} aria-hidden="true" />
+              </button>
+              {realAdmin && (
+                <span className="acct-admin" role="group" aria-label="Administrace">
+                  <span className="acct-sep" aria-hidden="true" />
+                  <span className="acct-sec">Administrace</span>
+                  {admin && (
+                    <button type="button" role="menuitem" onClick={pick(() => navigate({ page: 'templates' }))}>
+                      Šablony
+                    </button>
+                  )}
+                  <span className="acct-viewas">
+                    <span className="acct-viewas-k" id="acct-viewas-k">
+                      Zobrazit jako
+                    </span>
+                    <span className="acct-seg" role="group" aria-labelledby="acct-viewas-k">
+                      {VIEW_AS.map(([v, label]) => (
+                        <button key={v} type="button" role="menuitemradio" aria-checked={viewAs === v} onClick={pick(() => onViewAs?.(v))}>
+                          {label}
+                        </button>
+                      ))}
+                    </span>
+                  </span>
+                  <button type="button" role="menuitem" className="acct-viewas-player" onClick={() => setPicking(true)}>
+                    Zobrazit jako hráč…
+                    {typeof viewAs !== 'string' && <span className="acct-viewas-who">{viewAsName(viewAs, viewAsPlayers)}</span>}
                   </button>
-                )}
-                <span className="acct-viewas">
-                  <span className="acct-viewas-k" id="acct-viewas-k">
-                    Zobrazit jako
-                  </span>
-                  <span className="acct-seg" role="group" aria-labelledby="acct-viewas-k">
-                    {VIEW_AS.map(([v, label]) => (
-                      <button key={v} type="button" role="menuitemradio" aria-checked={viewAs === v} onClick={pick(() => onViewAs?.(v))}>
-                        {label}
-                      </button>
-                    ))}
-                  </span>
+                  <span className="acct-sep" aria-hidden="true" />
                 </span>
-                <span className="acct-sep" aria-hidden="true" />
-              </span>
-            )}
-            {onChangePassword && (
-              <button type="button" role="menuitem" onClick={pick(onChangePassword)}>
-                Změnit heslo
+              )}
+              {onChangePassword && (
+                <button type="button" role="menuitem" onClick={pick(onChangePassword)}>
+                  Změnit heslo
+                </button>
+              )}
+              <span className="acct-sep" aria-hidden="true" />
+              <button type="button" role="menuitem" className="danger" onClick={pick(onSignOut)}>
+                Odhlásit
               </button>
+              </>
             )}
-            <span className="acct-sep" aria-hidden="true" />
-            <button type="button" role="menuitem" className="danger" onClick={pick(onSignOut)}>
-              Odhlásit
-            </button>
           </span>
         </>,
         document.body,
       )}
+    </span>
+  );
+}
+
+/**
+ * Výběr hráče pro „Zobrazit jako hráč…“ (30. 11. 2026): hledání a seznam aktivních hráčů podle abecedy, posouvá se
+ * uvnitř menu (na telefonu ve vysouvacím menu zespodu).
+ */
+function PlayerPicker({
+  players,
+  current,
+  onBack,
+  onPick,
+}: {
+  players: ViewAsCandidate[];
+  current: string | null;
+  onBack(): void;
+  onPick(id: string): void;
+}) {
+  const [query, setQuery] = useState('');
+  const q = fold(query.trim());
+  const shown = players.filter((p) => !q || fold(p.name).includes(q));
+  return (
+    <span className="acct-picker">
+      <span className="acct-picker-head">
+        <button type="button" role="menuitem" className="acct-back" aria-label="Zpět" onClick={onBack}>
+          <span aria-hidden="true">‹</span>
+        </button>
+        <span className="acct-picker-title">Zobrazit jako hráč</span>
+      </span>
+      <input type="search" className="acct-search" aria-label="Hledat hráče" placeholder="Hledat hráče" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <span className="acct-picker-list" role="group" aria-label="Hráči">
+        {shown.map((p) => (
+          <button key={p.id} type="button" role="menuitemradio" aria-checked={p.id === current} onClick={() => onPick(p.id)}>
+            <span className="acct-picker-name">
+              <Avatar id={p.id} size="s" />
+              <span>{p.name}</span>
+            </span>
+            {p.organizer && <span className="acct-picker-tag">organizátor</span>}
+          </button>
+        ))}
+        {shown.length === 0 && <span className="acct-picker-empty">Nikdo takový na soupisce není.</span>}
+      </span>
     </span>
   );
 }

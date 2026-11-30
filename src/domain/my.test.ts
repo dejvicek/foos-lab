@@ -1,6 +1,6 @@
 import { buildSchedule } from './schedule';
 import { autoPlan } from './plan';
-import { canCreateTraining, canManage, canWriteMatch, canWriteSolo, myAssignments, viewAsRole, viewerOf } from './my';
+import { canCreateTraining, canManage, canWriteMatch, canWriteSolo, effectiveViewAs, myAssignments, viewAsRole, viewerAs, viewerOf } from './my';
 import type { Match, Training } from './types';
 import { H, training } from '../test/fixtures';
 
@@ -99,5 +99,37 @@ describe('pohled admina jako jiná role (23. 11. 2026)', () => {
     const player = { playerId: 'p', isAdmin: false, isOrganizer: false };
     expect(viewAsRole(player, 'admin')).toEqual(player);
     expect(viewAsRole(player, 'organizer')).toEqual(player);
+  });
+});
+
+describe('pohled admina jako konkrétní hráč (30. 11. 2026)', () => {
+  const admin = { playerId: 'a', isAdmin: true, isOrganizer: false };
+  const roster = [
+    { id: 'a', name: 'Adam', order: 0, archived: false },
+    { id: 'b', name: 'Bára', order: 1, archived: false, organizer: true },
+    { id: 'c', name: 'Cyril', order: 2, archived: false },
+    { id: 'z', name: 'Zdeněk', order: 3, archived: true, organizer: true },
+  ];
+  it('appka se chová jako vybraný hráč: jeho id, bez admina, organizátor podle soupisky', () => {
+    expect(viewerAs(admin, { player: 'b' }, roster)).toEqual({ playerId: 'b', isAdmin: false, isOrganizer: true });
+    expect(viewerAs(admin, { player: 'c' }, roster)).toEqual({ playerId: 'c', isAdmin: false, isOrganizer: false });
+    expect(canCreateTraining(viewerAs(admin, { player: 'c' }, roster))).toBe(false);
+    expect(canManage(viewerAs(admin, { player: 'b' }, roster), { ...custom(9), createdBy: 'b' })).toBe(true);
+    expect(canManage(viewerAs(admin, { player: 'b' }, roster), { ...custom(9), createdBy: 'a' })).toBe(false);
+  });
+  it('role dál fungují stejně jako viewAsRole', () => {
+    for (const as of ['admin', 'organizer', 'player'] as const) expect(viewerAs(admin, as, roster)).toEqual(viewAsRole(admin, as));
+  });
+  it('hráč, který už není na soupisce nebo je archivovaný → zpět admin', () => {
+    expect(viewerAs(admin, { player: 'x' }, roster)).toEqual(admin);
+    expect(viewerAs(admin, { player: 'z' }, roster)).toEqual(admin);
+    expect(effectiveViewAs({ player: 'x' }, roster)).toBe('admin');
+    expect(effectiveViewAs({ player: 'z' }, roster)).toBe('admin');
+    expect(effectiveViewAs({ player: 'b' }, roster)).toEqual({ player: 'b' });
+    expect(effectiveViewAs('organizer', roster)).toBe('organizer');
+  });
+  it('kdo není admin, ten se za jiného hráče nevydává', () => {
+    const player = { playerId: 'c', isAdmin: false, isOrganizer: false };
+    expect(viewerAs(player, { player: 'b' }, roster)).toEqual(player);
   });
 });

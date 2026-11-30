@@ -17,12 +17,33 @@ export function viewerOf(playerId: PlayerId | null, isAdmin: boolean, players: P
 }
 
 /** Admin se může dívat jako jiná role (23. 11. 2026, *rozhodnutí uživatele*): jen zobrazení, databáze ho dál zná jako admina. */
-export type ViewAs = 'admin' | 'organizer' | 'player';
+export type ViewAsRole = 'admin' | 'organizer' | 'player';
+/** … nebo jako konkrétní hráč ze soupisky (30. 11. 2026, *pokyn uživatele*): appka se chová, jako by byl přihlášený on. */
+export type ViewAs = ViewAsRole | { player: PlayerId };
 
 /** Pohled jako zvolená role – jen snižuje oprávnění a jen adminovi; kdo admin není, zůstává beze změny. */
-export function viewAsRole(v: Viewer, as: ViewAs): Viewer {
+export function viewAsRole(v: Viewer, as: ViewAsRole): Viewer {
   if (!v.isAdmin || as === 'admin') return v;
   return { ...v, isAdmin: false, isOrganizer: as === 'organizer' };
+}
+
+/** Hráč, za kterého se admin dívá – jen aktivní hráč soupisky; jinak null. */
+export function viewAsPlayer(as: ViewAs, players: Player[]): Player | null {
+  if (typeof as === 'string') return null;
+  return players.find((p) => p.id === as.player && !p.archived) ?? null;
+}
+
+/** Platný pohled: hráč, který už na soupisce není nebo je archivovaný, → zpět admin (uložená volba zůstane). */
+export const effectiveViewAs = (as: ViewAs, players: Player[]): ViewAs => (typeof as === 'string' || viewAsPlayer(as, players) ? as : 'admin');
+
+/**
+ * Kdo se dívá při pohledu „jako“: role jen sníží oprávnění, konkrétní hráč = jeho id, bez admina, organizátor podle
+ * soupisky. Jen pro admina; databáze ho dál zná jako admina, takže zápisy procházejí.
+ */
+export function viewerAs(v: Viewer, as: ViewAs, players: Player[]): Viewer {
+  if (typeof as === 'string') return viewAsRole(v, as);
+  const p = v.isAdmin ? viewAsPlayer(as, players) : null;
+  return p ? { playerId: p.id, isAdmin: false, isOrganizer: !!p.organizer } : v;
 }
 
 /** Zakládat tréninky smí jen admin a organizátor (10. 11. 2026, zrcadlí politiku „insert“ v databázi). */

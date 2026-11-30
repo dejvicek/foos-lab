@@ -2,7 +2,7 @@ import { activeFor, myFinishedToday, runningTraining } from './active';
 import { useNow } from './now';
 import { EditTrainingPage, NewTrainingPage } from './pages/TrainingWizardPages';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { viewAsRole, viewerOf, type ViewAs, type Viewer } from '../domain/my';
+import { effectiveViewAs, viewerAs, viewerOf, type ViewAs, type Viewer } from '../domain/my';
 import { memoryAuth, type AuthService, type Me } from '../storage/auth';
 import { loadPrefs, loadViewAs, savePrefs, saveViewAs, type UiPrefs } from '../storage/prefs';
 import type { Repository } from '../storage/repository';
@@ -176,13 +176,23 @@ function SignedIn({
   }, [seenVersion, news]);
   // Organizátor podle soupisky – když ho admin nastaví / odebere, platí to hned (10. 11. 2026).
   const realViewer = viewerOf(me.playerId, me.isAdmin, store.data.players);
-  // Admin se může dívat jako organizátor / hráč (23. 11. 2026): jen zobrazení, databáze ho zná dál jako admina.
+  // Admin se může dívat jako organizátor / hráč (23. 11. 2026) nebo konkrétní hráč (30. 11. 2026): jen zobrazení,
+  // databáze ho zná dál jako admina (zápisy procházejí). Hráč mimo aktivní soupisku → zpět admin.
   const [viewAs, setViewAsState] = useState<ViewAs>(loadViewAs);
   const setViewAs = (v: ViewAs) => {
     setViewAsState(v);
     saveViewAs(v);
   };
-  const viewer = viewAsRole(realViewer, viewAs);
+  const viewer = viewerAs(realViewer, viewAs, store.data.players);
+  const shownViewAs = realViewer.isAdmin ? effectiveViewAs(viewAs, store.data.players) : 'admin';
+  const viewAsPlayers = useMemo(
+    () =>
+      store.data.players
+        .filter((p) => !p.archived)
+        .map((p) => ({ id: p.id, name: p.name, organizer: !!p.organizer }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'cs')),
+    [store.data.players],
+  );
   // Katalog disciplín (názvy, štítky, nápovědy, délky pro nové tréninky) platí pro celou appku.
   const appliedCatalog = useRef<unknown>(null);
   if (appliedCatalog.current !== (store.data.catalog ?? null)) {
@@ -200,6 +210,7 @@ function SignedIn({
     savePrefs(p);
   };
   const myName = store.data.players.find((p) => p.id === viewer.playerId)?.name ?? null;
+  const realName = store.data.players.find((p) => p.id === me.playerId)?.name ?? null;
   // Běžící trénink, na kterém hraju → Moje hry v navigaci; probíhající trénink kohokoli → „Trénink“ ho otevře.
   const now = useNow();
   const active = useMemo(
@@ -322,8 +333,10 @@ function SignedIn({
         myTurn={!!active?.myTurn || !!active?.myWrite}
         admin={viewer.isAdmin}
         realAdmin={realViewer.isAdmin}
-        viewAs={viewAs}
+        viewAs={shownViewAs}
         onViewAs={setViewAs}
+        viewAsPlayers={viewAsPlayers}
+        realName={realName}
       />
       {/* Pauza běžícího tréninku, kterého se účastním: lišta na všech stránkách (27. 11. 2026, varianta C). */}
       <PauseBanner training={active?.training ?? null} />
