@@ -9,7 +9,8 @@ import type { SoloMetricDef } from '../domain/solo';
 import type { CatalogData } from '../domain/catalog';
 import { bump, bumpLimit } from '../domain/legState';
 import { parseSoloKey } from '../domain/solo';
-import type { GameEvent, Match, MatchId, Player, PlayerId, PlayTime, Score, SoloKey, Training } from '../domain/types';
+import type { GameEvent, LeagueSetup, LeagueSide, Lineup, Match, MatchId, PenaltyShot, Player, PlayerId, PlayTime, Score, SoloKey, Training } from '../domain/types';
+import { lineupKey } from '../domain/league';
 import { isPermanent, userMessageOf } from '../storage/errors';
 import { configOf, mergeHead, opKey, runOp, type Op, type OpResult } from '../storage/ops';
 import { freshOnly, noOutbox, type Outbox, type Queued } from '../storage/outbox';
@@ -80,6 +81,18 @@ export interface AppStore {
   saveScore(trainingId: string, matchId: MatchId, s: Score): void;
   /** Výsledek sólové části: lokálně hned, do úložiště s odstupem. null maže. */
   saveSolo(trainingId: string, playerId: PlayerId, key: SoloKey, value: number | null): void;
+  /** Simulace ligy: založení (los týmů). První zápis vyhrává, i lokálně. */
+  setupLeague(trainingId: string, s: LeagueSetup): void;
+  /** Simulace ligy: úprava týmů a kapitánů. */
+  setLeagueTeams(trainingId: string, s: LeagueSetup): void;
+  /** Los rozstřelu (kdo střílí první); platí první zapsaný. */
+  setPenaltyFirst(trainingId: string, side: LeagueSide): void;
+  /** Sestava strany ve fázi; `confirm` ji potvrdí (čas potvrzení = hodiny zařízení, server ho přepíše). */
+  saveLineup(trainingId: string, phaseId: string, side: LeagueSide, l: Lineup, confirm: boolean): void;
+  /** Střela rozstřelu (id, leg a seq staví volající). */
+  tapPenalty(trainingId: string, shot: PenaltyShot): void;
+  /** Zpět: smaže poslední střelu. */
+  undoPenalty(trainingId: string, shotId: string): void;
   newId(): string;
 }
 
@@ -690,6 +703,36 @@ export function useAppState(
           if (n > 0) watched.current.set(trainingId, n);
           else watched.current.delete(trainingId);
         };
+      },
+      setupLeague: (trainingId: string, setup: LeagueSetup) => {
+        update((d) => inTraining(d, trainingId, (t) => (t.league ? t : withLeague(t, setup))));
+        enqueue({ kind: 'setupLeague', trainingId, setup });
+      },
+      setLeagueTeams: (trainingId: string, setup: LeagueSetup) => {
+        update((d) => inTraining(d, trainingId, (t) => withLeague(t, { ...setup, ...(t.league?.penaltyFirst ? { penaltyFirst: t.league.penaltyFirst } : {}) })));
+        enqueue({ kind: 'setLeagueTeams', trainingId, setup });
+      },
+      setPenaltyFirst: (trainingId: string, side: LeagueSide) => {
+        update((d) => inTraining(d, trainingId, (t) => (!t.league || t.league.penaltyFirst ? t : withLeague(t, { ...t.league, penaltyFirst: side }))));
+        enqueue({ kind: 'setPenaltyFirst', trainingId, side });
+      },
+      saveLineup: (trainingId: string, phaseId: string, side: LeagueSide, lineup: Lineup, confirm: boolean) => {
+        const at = Date.now();
+        update((d) => inTraining(d, trainingId, (t) => withLineup(t, lineupKey(phaseId, side), confirm ? { ...lineup, confirmedAt: at } : lineup)));
+        enqueue({ kind: 'saveLineup', trainingId, phaseId, side, lineup, confirm });
+      },
+      tapPenalty: (trainingId: string, shot: PenaltyShot) => {
+        update((d) => inTraining(d, trainingId, (t) => withShot(t, shot)));
+        enqueue({ kind: 'tapPenalty', trainingId, shot });
+      },
+      undoPenalty: (trainingId: string, shotId: string) => {
+        update((d) =>
+          inTraining(d, trainingId, (t) => {
+            const shot = t.penaltyShots?.find((x) => x.id === shotId);
+            return shot ? removeShot(t, shot.leg, shot.seq) : t;
+          }),
+        );
+        enqueue({ kind: 'undoPenalty', trainingId, shotId });
       },
       loadBackup: () => repo.loadBackup(),
       newId: newUuid,
