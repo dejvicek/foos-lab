@@ -103,7 +103,7 @@ export function PenaltyShootout({ training, setup, side, viewer, names, actions,
     return (
       <div className="league-card" role="region" aria-label="Penalty">
         {kicker}
-        <p className="lg-big">Pořadí střelců</p>
+        <p className="lg-big">{orderTitle}</p>
         {side && own?.order && (
           <ol className="lg-pairs" aria-label={acting ? orderTitle : 'Tvoje pořadí'}>
             {own.order.map((p, i) => (

@@ -46,7 +46,7 @@ export function lineupErrorText(e: LineupError, names: Record<PlayerId, string>,
     case 'missing':
       return 'Obsaď všechny klíče a zápasy.';
     case 'notInTeam':
-      return 'Hráč není v tvém týmu.';
+      return 'Hráč není v týmu.';
     case 'samePhase':
       return 'Hráč nemůže hrát dva zápasy v jedné fázi.';
     case 'twoKeys':
