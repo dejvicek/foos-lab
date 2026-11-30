@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { ExplanationItem } from '../../domain/content';
-import { explanationsFor, explanationTitle } from '../../domain/explain';
+import { explanationsFor, explanationTitle, roundDiscipline, roundTips } from '../../domain/explain';
 import { parseScoreValue } from '../../domain/standings';
 import { soloKey, soloMetric, type SoloMetricDef } from '../../domain/solo';
 import { drillCount } from '../../domain/drillTap';
@@ -15,7 +15,7 @@ import { DrillTimeline, MatchTimeline, TimelineBox } from './GameTimeline';
 import { drillItemId, readyKeys } from '../../domain/queue';
 import { isEmptyScore } from '../../domain/training';
 import { discipline } from '../../domain/disciplines';
-import { SkillTags } from './SkillTags';
+import { Tips } from './Tips';
 import { WarmupTimer } from './WarmupTimer';
 import { warmupState } from '../../domain/warmup';
 
@@ -23,6 +23,8 @@ import { warmupState } from '../../domain/warmup';
 export interface TapEntry {
   me: PlayerId | null;
   onBumpScore(m: Match, field: keyof Score, delta: number): void;
+  /** 2ball: +2 jedním ťuknutím (30. 11. 2026). */
+  onBumpTwo?(m: Match, field: 'ga' | 'gb'): void;
   onTapSolo?: TapSolo;
 }
 
@@ -220,7 +222,7 @@ export function MatchScore({ m, training, names, label, tap, disabled, note, onS
         </div>
       )}
       {tap ? (
-        <ScoreMirror key={leg.id} match={leg} score={training.scores[leg.id]} names={names} me={tap.me} disabled={disabled} note={note} lock={lock} done={done} ended={ended} editInit={editInit} onBump={(f, d) => tap.onBumpScore(leg, f, d)} />
+        <ScoreMirror key={leg.id} match={leg} score={training.scores[leg.id]} names={names} me={tap.me} disabled={disabled} note={note} lock={lock} done={done} ended={ended} editInit={editInit} onBump={(f, d) => tap.onBumpScore(leg, f, d)} onBumpTwo={tap.onBumpTwo ? (f) => tap.onBumpTwo!(leg, f) : undefined} />
       ) : (
         <ScorePicker label={multi ? `${label}, leg ${leg.legNo}` : label} match={leg} score={training.scores[leg.id]} names={names} disabled={disabled} onChange={(sc) => onScore(leg.id, sc)} />
       )}
@@ -292,21 +294,23 @@ export function GameProgress({ row, table, training, names }: { row: ScheduleRow
   return <ItemProgress itemId={c.match.id} match={c.match} players={[...c.match.sideA, ...c.match.sideB]} training={training} names={names} />;
 }
 
-/** Je pro kolo nějaká nápověda (pravidla, stanoviště)? */
+/** Je pro kolo nějaká nápověda (tahák, pravidla, stanoviště)? */
 export function hasRoundHelp(row: ScheduleRow): boolean {
+  if (roundTips(row)) return true;
   const ex = explanationsFor(row);
-  return ex.main.length > 0 || ex.general.length > 0 || ex.perTable.some(Boolean);
+  return ex.main.length > 0 || ex.perTable.some(Boolean);
 }
 
 /**
- * Obsah nápovědy kola: co disciplína trénuje, stanoviště po stolech, pravidla. `untitledMain`: hlavní pravidlo
- * bez nadpisu – název disciplíny je v hlavičce karty (Moje hry, 19. 11. 2026).
+ * Obsah nápovědy kola: tahák disciplíny (27. 11. 2026); starý blok bez taháku (stanoviště, klasický
+ * trénink) dlouhé vysvětlivky. `untitledMain`: hlavní pravidlo bez nadpisu – název je v hlavičce karty.
  */
 export function RoundHelp({ row, untitledMain }: { row: ScheduleRow; untitledMain?: boolean }) {
+  const tips = roundTips(row);
+  if (tips) return <Tips lines={tips} />;
   const ex = explanationsFor(row);
   return (
     <>
-      {row.discipline && <SkillTags skills={discipline(row.discipline)?.skills} />}
       {ex.perTable.some(Boolean) && (
         <div className="help-grid">
           {ex.perTable.map((it, j) => (it ? <HelpItem key={j} title={`Stůl ${j + 1}: ${explanationTitle(it.name)}`} item={it} /> : <div key={j} />))}
@@ -314,9 +318,6 @@ export function RoundHelp({ row, untitledMain }: { row: ScheduleRow; untitledMai
       )}
       {ex.main.map((it) => (
         <HelpItem key={it.name} title={untitledMain ? undefined : explanationTitle(it.name)} item={it} />
-      ))}
-      {ex.general.map((it) => (
-        <HelpItem key={it.name} title={explanationTitle(it.name)} item={it} />
       ))}
     </>
   );
@@ -383,10 +384,11 @@ export function BlockEntry({ row, waitingLabel, training, names, onScore, onSolo
     return <ReadyLock s={st} slots={readySlots(players, m)} onReady={(key, on) => timing.ready!(id, key, on, readyKeys({ match: m, players }))} />;
   };
 
-  const hasHelp = ex.main.length > 0 || ex.general.length > 0 || ex.perTable.some(Boolean);
+  const hasHelp = hasRoundHelp(row);
+  const rowDiscipline = roundDiscipline(row);
   const helpTitle = ex.perTable.some(Boolean)
     ? 'Nápověda ke stanovištím'
-    : `Nápověda: ${[...ex.main.map((i) => i.name), ...ex.general.map((i) => i.name.toLocaleLowerCase('cs'))].join(', ')}`;
+    : `Nápověda: ${rowDiscipline ? discipline(rowDiscipline).name : ex.main.map((i) => explanationTitle(i.name)).join(', ')}`;
   const scenario = /^Start /.test(row.rule ?? '');
   return (
     <div className="block-entry">
@@ -419,7 +421,7 @@ export function BlockEntry({ row, waitingLabel, training, names, onScore, onSolo
             return (
               <div key={j} className="entry-card" role="group" aria-label={label}>
                 <div className="entry-head">
-                  Stůl {j + 1}, {m.kind === 'doubles' ? 'dvojice' : 'singl'}
+                  Stůl {j + 1}, {m.kind === 'doubles' ? 'dvojice' : m.kind === 'quads' ? '4 na 4' : 'singl'}
                   {setScores(m) && ', sety'}
                 </div>
                 <span className="visually-hidden">

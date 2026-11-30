@@ -85,6 +85,7 @@ const minutes = (sec: number) => Math.max(1, Math.ceil(sec / 60));
 /** Délka kola zápasu z doby míčku: zápas = celé kolo; simulace = 2 vlny, každá na jeden zápas. */
 export function goalRoundMin(id: DisciplineId, f: MatchFormat, ballSec: number): number {
   const one = minutes(ballSec * maxGoals(id, f));
+  if (id === 'simFull') return 6 * one; // úplná liga = 3× zkrácená (2 vlny)
   return discipline(id).kind === 'sim' ? 2 * one : one;
 }
 
@@ -109,7 +110,7 @@ export const catalogRoundMin = (id: DisciplineId): number => {
 /** Simulace na stránce Disciplíny: délka vlny a kola (2 vlny) pro každý její formát. */
 export const catalogSimMins = (): { format: MatchFormat; wave: number; min: number }[] =>
   SIM_FORMATS.map((format) => {
-    const min = goalRoundMin('sim', format, ballSecOf('sim'));
+    const min = goalRoundMin('simShort', format, ballSecOf('simShort'));
     return { format, wave: min / 2, min };
   });
 

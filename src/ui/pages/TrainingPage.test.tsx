@@ -4,6 +4,8 @@ import { App } from '../App';
 import { memoryRepository } from '../../storage/memoryRepository';
 import type { Player, Training } from '../../domain/types';
 import { next, openSettings, saveSettings } from '../../test/wizard';
+import { buildSchedule } from '../../domain/schedule';
+import { queueOf, TRAINING_ITEM } from '../../domain/queue';
 
 const NAMES = ['Ada', 'Bára', 'Cyril', 'Dan', 'Eva', 'Filip', 'Gita', 'Hugo'];
 const players = (n: number): Player[] => NAMES.slice(0, n).map((name, order) => ({ id: `p${order + 1}`, name, order, archived: false }));
@@ -183,5 +185,48 @@ describe('Přítomní a docházka (10. 11. 2026)', () => {
     expect(row('Ada')).toHaveTextContent('naposledy 4. 11. · 2× za 28 dní · celkem 3×');
     expect(row('Eva')).toHaveTextContent('naposledy 1. 10. · 0× za 28 dní · celkem 1×');
     expect(row('Filip')).toHaveTextContent('zatím nebyl');
+  });
+});
+
+describe('los simulace ligy (30. 11. 2026)', () => {
+  const ps = players(8);
+  const base: Training = {
+    id: 't1', date: '2026-11-30', startTime: '18:00', mode: 'team', tables: 2, attendees: ps.map((p) => p.id), scores: {}, soloResults: {},
+    simSplit: 'performance', simTeams: null, format: 'custom', durationMin: 80, plan: { normal: 1, simShort: 1 }, lockedRounds: [],
+  };
+  /** Trénink zahájený a utkání před simulací dohraná (kromě `open`). */
+  const played = (open = 0): Training => {
+    const items = queueOf(buildSchedule(base)).filter((e) => e.kind === 'item');
+    const now = Date.now();
+    const playTimes: Training['playTimes'] = { [TRAINING_ITEM]: { startedAt: now - 3_600_000 } };
+    items.forEach((e, i) => (playTimes[e.id] = i < items.length - open ? { startedAt: now - 3_000_000, endedAt: now - 60_000 } : { startedAt: now - 3_000_000 }));
+    return { ...base, playTimes };
+  };
+
+  it('po dohrání posledního utkání před simulací zařízení zavolá los právě jednou', async () => {
+    const repo = memoryRepository({ players: ps, trainings: [played()] });
+    const spy = vi.spyOn(repo, 'setupLeague');
+    window.location.hash = '#/trainings/t1';
+    render(<App repo={repo} />);
+    await screen.findByRole('table', { name: 'Rozpis tréninku' });
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    const [tid, setup] = spy.mock.calls[0];
+    expect(tid).toBe('t1');
+    expect(setup.length).toBe('short');
+    expect([...setup.home, ...setup.guest].sort()).toEqual(base.attendees.slice().sort());
+    await vi.waitFor(() => expect(repo.snapshot().trainings[0].league).toBeTruthy());
+    await screen.findByText(`Tým ${ps.find((p) => p.id === setup.homeCaptain)!.name}`, { selector: '.lg-team h3' });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('dokud se hraje utkání před simulací, los se nedělá', async () => {
+    const repo = memoryRepository({ players: ps, trainings: [played(1)] });
+    const spy = vi.spyOn(repo, 'setupLeague');
+    window.location.hash = '#/trainings/t1';
+    render(<App repo={repo} />);
+    await screen.findByRole('table', { name: 'Rozpis tréninku' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(spy).not.toHaveBeenCalled();
+    expect(repo.snapshot().trainings[0].league ?? null).toBeNull();
   });
 });

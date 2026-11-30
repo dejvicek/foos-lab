@@ -81,4 +81,66 @@ describe('menu účtu v liště (21. 11. 2026)', () => {
     await user.click(screen.getByRole('button', { name: 'Účet: Adam' }));
     expect(screen.queryByRole('group', { name: 'Administrace' })).toBeNull();
   });
+
+  it('Zobrazit jako hráč… (30. 11. 2026): výběr aktivních hráčů s hledáním (bez diakritiky), volba menu zavře', async () => {
+    const user = userEvent.setup();
+    const onViewAs = vi.fn();
+    const players = [
+      { id: 'p1', name: 'Adam' },
+      { id: 'b', name: 'Bára', organizer: true },
+      { id: 'c', name: 'Čeněk' },
+    ];
+    render(<MainNav route={{ page: 'trainings' }} navigate={vi.fn()} myName="Adam" myId="p1" admin realAdmin viewAs="admin" onViewAs={onViewAs} viewAsPlayers={players} onSignOut={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Účet: Adam' }));
+    await user.click(within(screen.getByRole('group', { name: 'Administrace' })).getByRole('menuitem', { name: 'Zobrazit jako hráč…' }));
+    const list = screen.getByRole('group', { name: 'Hráči' });
+    expect(within(list).getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual(['Adam', 'Báraorganizátor', 'Čeněk']);
+    await user.type(screen.getByRole('searchbox', { name: 'Hledat hráče' }), 'cen');
+    expect(within(list).getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual(['Čeněk']);
+    await user.clear(screen.getByRole('searchbox', { name: 'Hledat hráče' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Hledat hráče' }), 'xyz');
+    expect(within(list).queryAllByRole('menuitemradio')).toEqual([]);
+    expect(screen.getByText('Nikdo takový na soupisce není.')).toBeInTheDocument();
+    // Zpět na menu
+    await user.click(screen.getByRole('menuitem', { name: 'Zpět' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Admin' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Zobrazit jako hráč…' }));
+    await user.click(screen.getByRole('menuitemradio', { name: /^Bára/ }));
+    expect(onViewAs).toHaveBeenCalledWith({ player: 'b' });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('pohled jako konkrétní hráč: štítek „Jako Bára ×“ v liště vrátí admina; menu ukazuje skutečný účet a koho', async () => {
+    const user = userEvent.setup();
+    const onViewAs = vi.fn();
+    render(
+      <MainNav
+        route={{ page: 'trainings' }}
+        navigate={vi.fn()}
+        myName="Bára"
+        myId="b"
+        realName="Adam"
+        admin={false}
+        realAdmin
+        viewAs={{ player: 'b' }}
+        onViewAs={onViewAs}
+        viewAsPlayers={[{ id: 'p1', name: 'Adam' }, { id: 'b', name: 'Bára' }]}
+        onSignOut={vi.fn()}
+      />,
+    );
+    const chip = screen.getByRole('button', { name: 'Pohled: Bára – zpět na admina' });
+    expect(chip).toHaveTextContent('Jako Bára');
+    await user.click(screen.getByRole('button', { name: 'Účet: Bára' }));
+    const menu = screen.getByRole('menu', { name: 'Účet' });
+    expect(menu.querySelector('.acct-who')).toHaveTextContent('Adamadmin · jako Bára');
+    // žádná role není zvolená, u „Zobrazit jako hráč…“ je vidět koho
+    expect(screen.getAllByRole('menuitemradio').filter((r) => r.getAttribute('aria-checked') === 'true')).toEqual([]);
+    expect(screen.getByRole('menuitem', { name: /Zobrazit jako hráč…/ })).toHaveTextContent('Bára');
+    await user.click(screen.getByRole('menuitem', { name: /Zobrazit jako hráč…/ }));
+    expect(screen.getByRole('menuitemradio', { name: 'Bára' })).toHaveAttribute('aria-checked', 'true');
+    await user.keyboard('{Escape}');
+    await user.click(chip);
+    expect(onViewAs).toHaveBeenCalledWith('admin');
+  });
 });
+

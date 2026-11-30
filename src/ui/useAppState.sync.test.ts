@@ -106,7 +106,7 @@ describe('useAppState – průběh her jen u tréninku na obrazovce', () => {
 });
 
 describe('useAppState – dorovnání jen o změny', () => {
-  const none = (cursor: string): Changes => ({ cursor, players: [], trainings: [], scores: [], solo: [], playTimes: [], deleted: { players: [], trainings: [], scores: [], solo: [], playTimes: [] } });
+  const none = (cursor: string): Changes => ({ cursor, players: [], trainings: [], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [], deleted: { players: [], trainings: [], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [] } });
 
   /** Úložiště, které umí změny: první načtení vrací kurzor, další dotazy jdou přes loadChanges. */
   function withChanges(reply: (cursor: string) => Awaited<ReturnType<Repository['loadChanges']>>) {
@@ -125,7 +125,7 @@ describe('useAppState – dorovnání jen o změny', () => {
 
   it('po prvním načtení se ptá jen na změny od kurzoru a kurzor posouvá', async () => {
     const { repo, asked, base } = withChanges((cursor) => ({
-      changes: { ...none(cursor === 'c1' ? 'c2' : 'c3'), scores: [{ trainingId: 't1', matchId: m.id, score: { ga: 4, gb: 1 } }], deleted: { players: [], trainings: [], scores: [{ trainingId: 't1', matchId: 'stary' }], solo: [], playTimes: [] } },
+      changes: { ...none(cursor === 'c1' ? 'c2' : 'c3'), scores: [{ trainingId: 't1', matchId: m.id, score: { ga: 4, gb: 1 } }], deleted: { players: [], trainings: [], scores: [{ trainingId: 't1', matchId: 'stary' }], solo: [], playTimes: [], league: [], lineups: [], shots: [] } },
     }));
     const { result } = renderHook(() => useAppState(repo, { loadWaitMs: 30 }));
     await waitFor(() => expect(result.current.status).toBe('ready'));

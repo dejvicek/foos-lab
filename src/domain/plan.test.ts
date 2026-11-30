@@ -7,13 +7,13 @@ describe('katalog disciplín', () => {
     expect(DISCIPLINES.map((d) => d.id)).toEqual([
       'warmup', 'warmupPasses', 'passWallLane', 'fiveBarControl', 'setShooting', 'penaltyKeeper', 'penaltySolo', 'backShotKeeper', 'backShotSolo',
       'clearing', 'looseBall', 'backRodsBuildUp', 'chain', 'streakShot3', 'streakPass5', 'streakShot2', 'streakPass2',
-      'normal', 'lossTax', 'wall', 'start03', 'start44', 'start45', 'start55', 'singles', 'goalieWar', 'penalty6', 'sim',
+      'normal', 'lossTax', 'wall', 'start03', 'start44', 'start45', 'start55', 'singles', 'goalieWar', 'penalty6', 'simShort', 'simFull', 'sim', 'twoBall', 'fourOnFour',
     ]);
     expect(discipline('start03')).toMatchObject({ kind: 'match', min: 5, start: [0, 3], name: 'Start 0:3' });
     expect(discipline('start03').lossTax).toBeUndefined();
     expect(discipline('lossTax')).toMatchObject({ lossTax: true, clubOnly: true });
     expect(discipline('singles')).toMatchObject({ kind: 'match', min: 8, singlesOnly: true });
-    expect(discipline('sim')).toMatchObject({ kind: 'sim', min: 40 });
+    expect(discipline('simShort')).toMatchObject({ kind: 'sim', min: 40 });
   });
 });
 
@@ -82,6 +82,20 @@ it('Start 4:5 (2. 11. 2026): koncovka pozadu o gól, 5 min, bez Daně, vždy 2 k
   // nabízí se, ale ve výchozím výběru není – výchozí 3:00 by se nevešla (minima 189 min)
   expect(DEFAULT_SELECTION).not.toContain('start45');
   expect(discipline('start45').retired).toBeFalsy();
+});
+
+describe('úplná simulace pod 8 hráči (30. 11. 2026)', () => {
+  it('plannedMinutes počítá její minuty i se 7 přítomnými, jako je rezervuje rozpis', () => {
+    const base = plannedMinutes({ normal: 1 }, 7, []);
+    expect(plannedMinutes({ normal: 1, simFull: 1 }, 7, [])).toBeGreaterThan(base + 100);
+    expect(plannedMinutes({ normal: 1, simFull: 1 }, 7, [])).toBe(plannedMinutes({ normal: 1, simFull: 1 }, 8, []));
+    expect(plannedMinutes({ normal: 1, simFull: 1 }, 3, [])).toBe(plannedMinutes({ normal: 1 }, 3, [])); // pod 4 se nehraje
+  });
+  it('fillPlan se simFull a 7 hráči nepřekročí délku tréninku', () => {
+    const filled = fillPlan({ normal: 1, lossTax: 1, simFull: 1 }, 180, 7, []);
+    expect(plannedMinutes(filled, 7, [])).toBeLessThanOrEqual(180);
+    expect(filled.simFull).toBe(1);
+  });
 });
 
 describe('doplnit kola, když zbývá čas (2. 11. 2026)', () => {

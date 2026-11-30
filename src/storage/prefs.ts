@@ -83,13 +83,19 @@ export function saveTheme(t: Theme): void {
   }
 }
 
-/** Pohled admina jako jiná role (23. 11. 2026): pamatuje si ho zařízení; bez uložení admin. */
+/**
+ * Pohled admina jako jiná role (23. 11. 2026) nebo konkrétní hráč (30. 11. 2026, `player:<id>`): pamatuje si ho
+ * zařízení; bez uložení admin. Starší verze appky hodnotu `player:<id>` nezná a ukáže admina.
+ */
 const VIEW_AS_KEY = 'foosball-practice.view-as.v1';
+const PLAYER_PREFIX = 'player:';
 
 export function loadViewAs(): ViewAs {
   try {
     const v = localStorage.getItem(VIEW_AS_KEY);
-    return v === 'organizer' || v === 'player' ? v : 'admin';
+    if (v === 'organizer' || v === 'player') return v;
+    if (v?.startsWith(PLAYER_PREFIX) && v.length > PLAYER_PREFIX.length) return { player: v.slice(PLAYER_PREFIX.length) };
+    return 'admin';
   } catch {
     return 'admin';
   }
@@ -98,7 +104,7 @@ export function loadViewAs(): ViewAs {
 export function saveViewAs(v: ViewAs): void {
   try {
     if (v === 'admin') localStorage.removeItem(VIEW_AS_KEY);
-    else localStorage.setItem(VIEW_AS_KEY, v);
+    else localStorage.setItem(VIEW_AS_KEY, typeof v === 'string' ? v : PLAYER_PREFIX + v.player);
   } catch {
     /* bez uložení platí do zavření appky */
   }

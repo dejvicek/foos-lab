@@ -38,10 +38,13 @@ describe('stránka Disciplíny', () => {
     ]);
     const toggle = within(r).getByRole('button', { name: 'Penalta z místa proti brankáři' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(r).not.toHaveTextContent('střílet až z kontrolovaného míče');
+    expect(r).not.toHaveTextContent('3 dotyky');
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(r).toHaveTextContent('Cílstřílet až z kontrolovaného míče');
+    // tahák (27. 11. 2026): řádky s ikonou
+    const tips = within(r).getByRole('list', { name: 'Tahák' });
+    expect(within(tips).getAllByRole('listitem')[0]).toHaveTextContent('Nastav míč na trojce → 3 dotyky → střela z místa.');
+    expect(within(tips).getAllByRole('img').map((i) => i.getAttribute('aria-label'))).toEqual(['Co děláš', 'Co děláš', 'Pozor', 'Střídání']);
     expect(r).toHaveTextContent('2 kola po 20 pokusech, variantu si určí hráč');
     expect(within(r).queryByRole('button', { name: 'Upravit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Upravit štítky' })).toBeNull();
@@ -56,7 +59,7 @@ describe('stránka Disciplíny', () => {
     window.location.hash = '#/disciplines';
     await screen.findByRole('heading', { level: 1, name: 'Disciplíny' });
 
-    expect(rows()).toHaveLength(26);
+    expect(rows()).toHaveLength(29);
     // kde se hraje: Čistá desítka jen vlastní trénink, simulace jen klubový
     expect(within(row('Čistá desítka – střela z trojky')).getByRole('group', { name: 'Hraje se: solo, duo' })).toBeInTheDocument();
     expect(within(row('Penalta z místa bez brankáře')).getByRole('group', { name: 'Hraje se: solo' })).toBeInTheDocument();
@@ -94,15 +97,15 @@ describe('stránka Disciplíny', () => {
     expect(rows().map((a) => a.getAttribute('aria-label'))).toEqual([
       'Střela z dvojky proti brankáři', 'Clearing', 'Zachycení volného míče', 'Penalta z místa proti brankáři', 'Daň za ztrátu', 'Jedničky', 'Goalie war', 'Penalty',
     ]); // cvičení po sekcích Obrana / Pětka / Trojka
-    expect(screen.getByText(/· 8 z 26/)).toBeInTheDocument();
+    expect(screen.getByText(/· 8 z 29/)).toBeInTheDocument();
     await user.click(within(row('Jedničky')).getByRole('button', { name: 'Zápasová praxe' }));
     expect(row('Normální leg')).toBeInTheDocument();
-    expect(row('Simulace ligového kola')).toBeInTheDocument();
+    expect(row('Simulace ligy – zkrácená')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Zrušit filtr' }));
-    expect(rows()).toHaveLength(26);
+    expect(rows()).toHaveLength(29);
   });
 
-  it('admin upraví disciplínu: název, doba míčku, štítky, nápověda; Obnovit výchozí', async () => {
+  it('admin upraví disciplínu: název, doba míčku, štítky, tahák; Obnovit výchozí', async () => {
     window.location.hash = '#/disciplines';
     const repo = memoryRepository({ players: roster, trainings: [] });
     render(<App repo={repo} />);
@@ -114,7 +117,7 @@ describe('stránka Disciplíny', () => {
     expect(screen.getByText(/Délka podle formátu simulace v tréninku/)).toHaveTextContent(
       'BO3 do 6, rozhodující o 2, strop 10 = 2 vlny po 28 min (56 min); BO5 do 5, rozhodující o 2, strop 8 = 2 vlny po 34 min (68 min)',
     );
-    expect(row('Simulace ligového kola')).toHaveTextContent('BO3 56 minBO5 68 min');
+    expect(row('Simulace ligy – zkrácená')).toHaveTextContent('BO3 56 minBO5 68 min');
     // u zápasu doba míčku (výchozí) a reálná z průběhu her
     expect(within(row('Zeď')).getByLabelText('Doba míčku')).toHaveTextContent('Doba míčku 40 s (výchozí) · reálně zatím nic změřeno');
     await user.click(within(row('Zeď')).getByRole('button', { name: 'Upravit' }));
@@ -128,8 +131,20 @@ describe('stránka Disciplíny', () => {
     const tags = within(form).getByRole('group', { name: 'Štítky' });
     await user.click(within(tags).getByRole('button', { name: 'Čtení soupeře' })); // odebrat
     await user.click(within(tags).getByRole('button', { name: 'Dotahování' })); // přidat
-    await user.clear(within(form).getByLabelText('Pravidlo'));
-    await user.type(within(form).getByLabelText('Pravidlo'), 'Jeden tým drží míč.');
+    // tahák: přepsat řádek, smazat, přidat s jinou ikonou a posunout nahoru
+    const tipEdit = within(form).getByRole('group', { name: 'Tahák' });
+    await user.clear(within(tipEdit).getByLabelText('Text řádku 1'));
+    await user.type(within(tipEdit).getByLabelText('Text řádku 1'), 'Jeden tým drží míč.');
+    await user.click(within(tipEdit).getByRole('button', { name: 'Smazat řádek 2' }));
+    await user.click(within(tipEdit).getByRole('button', { name: '+ Přidat řádek' }));
+    expect(within(form).getByRole('button', { name: 'Uložit' })).toBeDisabled(); // prázdný řádek
+    expect(form).toHaveTextContent('Řádek taháku nesmí být prázdný.');
+    await user.selectOptions(within(tipEdit).getByLabelText('Druh řádku 2'), 'swap');
+    await user.type(within(tipEdit).getByLabelText('Text řádku 2'), 'Role se střídají.');
+    await user.click(within(tipEdit).getByRole('button', { name: 'Řádek 2 nahoru' }));
+    expect(within(within(tipEdit).getByLabelText('Náhled taháku')).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+      '⇄Role se střídají.', 'Jeden tým drží míč.',
+    ]);
     await user.click(within(form).getByRole('button', { name: 'Uložit' }));
 
     const r = row('Betonová zeď');
@@ -141,7 +156,14 @@ describe('stránka Disciplíny', () => {
     ]);
     await vi.waitFor(() =>
       expect(repo.snapshot().catalog).toEqual({
-        disciplines: { wall: { name: 'Betonová zeď', ballSec: 50, skills: ['tempo', 'control', 'comeback'], help: [{ text: 'Jeden tým drží míč.' }] } },
+        disciplines: {
+          wall: {
+            name: 'Betonová zeď',
+            ballSec: 50,
+            skills: ['tempo', 'control', 'comeback'],
+            tips: [{ kind: 'swap', text: 'Role se střídají.' }, { kind: 'go', text: 'Jeden tým drží míč.' }],
+          },
+        },
       }),
     );
 
@@ -217,7 +239,7 @@ describe('stránka Disciplíny', () => {
     const user = userEvent.setup();
     await screen.findByRole('heading', { level: 1, name: 'Disciplíny' });
     const offered = offeredDisciplines();
-    expect(offered.length).toBe(26);
+    expect(offered.length).toBe(29);
     for (const d of offered) {
       await user.click(screen.getByRole('button', { name: d.name, expanded: false }));
       await user.click(within(row(d.name)).getByRole('button', { name: 'Upravit' }));
@@ -240,7 +262,10 @@ describe('stránka Disciplíny', () => {
       expect(c.streakShot3).toEqual({ min: 11 });
       expect(c.chain).toEqual({ ballSec: 11 });
       expect(c.normal).toEqual({ ballSec: 11 });
-      expect(c.sim).toEqual({ ballSec: 11 });
+      expect(c.simShort).toEqual({ ballSec: 11 });
+      expect(c.simFull).toEqual({ ballSec: 11 });
+      expect(c.twoBall).toEqual({ ballSec: 11 });
+      expect(c.sim).toBeUndefined(); // vyřazená se v katalogu neupravuje
     });
     // délky v řádcích se přepočítaly z nové doby míčku: Řetězec 11 s × 40 = 8 min, Normální leg 11 s × 11 = 3 min
     expect(row('Řetězec')).toHaveTextContent('8 min11 s / míček');
@@ -287,6 +312,36 @@ describe('stránka Disciplíny', () => {
     });
   });
 
+  it('stránka ukazuje 2ball a 4 na 4 v sekci Simulace s tahákem (30. 11. 2026)', async () => {
+    window.location.hash = '#/disciplines';
+    render(<App repo={memoryRepository({ players: roster, trainings: [] })} />);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { level: 1, name: 'Disciplíny' });
+    const sims = screen.getByRole('region', { name: /^Simulace/ });
+    for (const name of ['Simulace ligy – zkrácená', 'Simulace ligy – úplná', '2ball', '4 na 4']) expect(within(sims).getByRole('listitem', { name })).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: 'Simulace ligového kola' })).toBeNull();
+    await user.click(within(row('2ball')).getByRole('button', { name: '2ball' }));
+    expect(within(within(row('2ball')).getByRole('list', { name: 'Tahák' })).getAllByRole('listitem')[0]).toHaveTextContent('2 na 2 se dvěma míčky');
+    await user.click(within(row('4 na 4')).getByRole('button', { name: '4 na 4' }));
+    expect(within(within(row('4 na 4')).getByRole('list', { name: 'Tahák' })).getAllByRole('listitem')[0]).toHaveTextContent('4 na 4, každou tyč drží jeden hráč.');
+  });
+
+  it('Šablony: obě simulace ligy s formátem BO3 / BO5 a 1× kolem; 2ball a 4 na 4 se nenabízí (30. 11. 2026)', async () => {
+    window.location.hash = '#/templates';
+    render(<App repo={memoryRepository({ players: roster, trainings: [], catalog: DEFAULT_CATALOG })} />);
+    const user = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Šablony tréninku' });
+    expect(within(form).queryByRole('checkbox', { name: 'Simulace ligového kola' })).toBeNull();
+    expect(within(form).queryByRole('checkbox', { name: '2ball' })).toBeNull();
+    expect(within(form).queryByRole('checkbox', { name: '4 na 4' })).toBeNull();
+    await user.click(within(form).getByRole('button', { name: 'Označit vše' }));
+    const list = within(form).getByRole('list', { name: 'Pořadí: Simulace' });
+    expect(within(list).getAllByText('1×')).toHaveLength(2);
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Formát zápasu: Simulace ligy – úplná' }), '5');
+    expect(within(form).getByRole('combobox', { name: 'Formát zápasu: Simulace ligy – úplná' })).toHaveValue('5');
+    expect(within(form).getByRole('combobox', { name: 'Formát zápasu: Simulace ligy – zkrácená' })).toHaveValue('3');
+  });
+
   it('Šablony bez uložených: začne jedna prázdná „Výchozí“, bez disciplín se neuloží (10. 11. 2026)', async () => {
     window.location.hash = '#/templates';
     render(<App repo={memoryRepository({ players: roster, trainings: [] })} />);
@@ -320,7 +375,7 @@ describe('stránka Disciplíny', () => {
     await user.type(within(form).getByRole('textbox', { name: 'Název' }), 'Krátký');
     await user.selectOptions(within(form).getByRole('combobox', { name: 'Délka' }), '60');
     expect(status()).toMatch(/Naplánováno \d:\d\d z 1:00.*přes o/);
-    for (const name of ['Penalta z místa proti brankáři', 'Zeď', 'Start 0:3', 'Start 5:5, o 2 góly, strop 10', 'Jedničky', 'Simulace ligového kola'])
+    for (const name of ['Penalta z místa proti brankáři', 'Zeď', 'Start 0:3', 'Start 5:5, o 2 góly, strop 10', 'Jedničky', 'Simulace ligy – zkrácená'])
       await user.click(within(form).getByRole('checkbox', { name }));
     // 8 hráčů / 4 stoly, z doby míčku: Přihrávky 15 + Udržení 15 (20 s × 40) + Normální 9 + Daň 9 (40 s × 11) + 4:4 3 = 51; nic se nedoplňuje
     expect(status()).toBe('Naplánováno 0:51 z 1:00zbývá 9 min');

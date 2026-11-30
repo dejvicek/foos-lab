@@ -9,14 +9,16 @@ import { parseSoloKey, soloKey } from '../../domain/solo';
 import type { Match, MatchId, PlayerId, Score, SoloKey, Training } from '../../domain/types';
 import { canManage, canMarkReady, canWriteMatch, canWriteSolo, type Viewer } from '../../domain/my';
 import { MyTable } from '../components/MyTable';
-import { TrainingTable, type BreakControls } from '../components/TrainingTable';
+import { isLeague, TrainingTable, type BreakControls } from '../components/TrainingTable';
+import { LeaguePanel } from '../components/LeaguePanel';
+import { drawLeague, leagueDrawDue } from '../../domain/leagueSchedule';
 import { addBreak, breakMovable, breaksOf, freeSlots, moveBreak, removeBreak, setBreakMin, stepTarget } from '../../domain/breaks';
 import { RoundCards } from '../components/RoundCards';
 import type { TapSolo } from '../components/BlockEntry';
 import { useMobile } from '../useMobile';
 import { currentPause, FlowBar, PauseInline } from '../components/FlowBar';
 import type { ItemTiming } from '../components/Timing';
-import { delayStats, drillItemId, pauseStates, TRAINING_ITEM, type QueueEntry } from '../../domain/queue';
+import { delayStats, drillItemId, pauseStates, queueOf, TRAINING_ITEM, withPauseStarts, type QueueEntry } from '../../domain/queue';
 import { trainingQueue, useTick } from '../queue';
 import { minutesSinceStart, useNow } from '../now';
 import { pauseRows, roundStates } from '../roundState';
@@ -58,9 +60,8 @@ export function TrainingPage({
   const attends = !!training && viewer.playerId !== null && training.attendees.includes(viewer.playerId);
   // Stopky běží jen na obrazovkách, kde jsou vidět (Moje hry, Živě).
   // V rozpisu stačí obnova po 30 s (stav kol, „hraje se X min“); během pauzy po sekundě (odpočet v řádku pauzy).
-  const pauseRunning = Object.entries(training?.playTimes ?? {}).some(
-    ([k, v]) => k.startsWith('pause|') && v.startedAt !== undefined && v.endedAt === undefined && v.startedAt > Date.now() - 60 * 60_000,
-  );
+  // Pauza začíná sama po dohrání utkání před ní (27. 11. 2026) – stav se počítá z fronty, ne ze zápisu.
+  const pauseRunning = !!training && !!schedule && pauseStates(queueOf(schedule), training.playTimes ?? {}, Date.now()).some((p) => p.state === 'running');
   // Běžící Rozcvička: odpočet fáze i v rozpisu po sekundě.
   const warmupLive = Object.entries(training?.playTimes ?? {}).some(
     ([k, v]) => v.startedAt !== undefined && v.endedAt === undefined && v.startedAt > Date.now() - 60 * 60_000 && !!schedule && isWarmupItem(schedule, k),
@@ -86,6 +87,16 @@ export function TrainingPage({
       store.endItem(training.id, e.id, { startedAt: e.startedAt, endedAt: e.endedAt });
     }
   }, [training, schedule, queueInfo, tick]);
+  // Los simulace ligy (spec 29. 11. 2026): po dohrání všech utkání před simulací ho zapíše zařízení přítomného,
+  // organizátora nebo admina – jednou za otevření stránky; platí první uložený los (databáze / úložiště).
+  const drawSent = useRef(false);
+  useEffect(() => {
+    if (!training || !schedule || !queueInfo || drawSent.current) return;
+    if (!canManage(viewer, training) && !(viewer.playerId !== null && training.attendees.includes(viewer.playerId))) return;
+    if (!leagueDrawDue(training, queueInfo.queue, queueInfo.states)) return;
+    drawSent.current = true;
+    store.setupLeague(training.id, drawLeague(training, schedule, Math.random() < 0.5, Date.now()));
+  }, [training, schedule, queueInfo]);
   if (!training) {
     return (
       <section>
@@ -109,7 +120,7 @@ export function TrainingPage({
   const manage = canManage(viewer, training);
   // Trénink běží: odehraná kola se v rozpisu sbalí. Proběhlý (vše dohráno nebo zahájený před víc než 12 h)
   // ukazuje všechna kola rozbalená (19. 11. 2026).
-  const running = !!rounds && !!queueInfo && trainingRunning(training, queueInfo.states, Math.max(tick, Date.now()));
+  const running = !!rounds && !!queueInfo && !!schedule && trainingRunning(training, schedule, queueInfo.queue, queueInfo.states, Math.max(tick, Date.now()));
   /** Admin / organizátor zapsal v rozpisu dohraný výsledek → utkání skončí (nezahajuje, nepotvrzuje). */
   const autoEnd = (id: string) => {
     const st = itemTiming?.state(id);
@@ -126,8 +137,8 @@ export function TrainingPage({
   const lockForMatch = (matchId: MatchId) => {
     let next = withLocked(training, roundOfMatch(schedule!, matchId));
     const m = schedule!.matches.find((x) => x.id === baseMatchId(matchId));
-    // První výsledek simulace zamkne týmy, aby je pozdější opravy ligy nepřeházely.
-    if (m?.block === 'sim' && !training.simTeams && training.simSplit !== 'manual' && schedule!.teams)
+    // První výsledek simulace zamkne týmy, aby je pozdější opravy ligy nepřeházely. Simulace ligy má týmy v losu (`league`).
+    if (m?.block === 'sim' && !training.league && !training.simTeams && training.simSplit !== 'manual' && schedule!.teams)
       next = { ...next, simTeams: schedule!.teams };
     if (next !== training) persistLock(next);
   };
@@ -141,28 +152,30 @@ export function TrainingPage({
     if (next !== training) persistLock(next);
     store.saveSolo(training.id, playerId, key, value);
   };
+  // Pravidla pauz („zahájená se nehýbe“) i pro pauzu, která začala sama po dohrání kola (27. 11. 2026).
+  const bt = queueInfo ? { ...training, playTimes: withPauseStarts(queueInfo.queue, training.playTimes ?? {}, Math.max(tick, Date.now())) } : training;
   // PRD 4.6: pauzy (kolik, kde, jak dlouhé) upravuje správce konfigurovatelného tréninku.
   const breakControls: BreakControls | undefined =
     manage && training.format === 'custom' && schedule
       ? (() => {
-          const nextSlot = (i: number, dir: -1 | 1) => stepTarget(training, i, dir);
+          const nextSlot = (i: number, dir: -1 | 1) => stepTarget(bt, i, dir);
 
           return {
             list: breaksOf(training),
-            movable: (i) => breakMovable(training, i),
-            canMoveTo: (i, after) => breakMovable(training, i) && freeSlots(training, i).includes(after),
+            movable: (i) => breakMovable(bt, i),
+            canMoveTo: (i, after) => breakMovable(bt, i) && freeSlots(bt, i).includes(after),
             move: (i, after) => apply(moveBreak(training, i, after)),
             step: (i, dir) => {
               const a = nextSlot(i, dir);
               if (a !== null) apply(moveBreak(training, i, a));
             },
-            canStep: (i, dir) => breakMovable(training, i) && nextSlot(i, dir) !== null,
+            canStep: (i, dir) => breakMovable(bt, i) && nextSlot(i, dir) !== null,
             setMin: (i, min) => apply(setBreakMin(training, i, min)),
             remove: (i) => apply(removeBreak(training, i)),
           };
         })()
       : undefined;
-  const canAddBreak = !!breakControls && freeSlots(training).length > 0;
+  const canAddBreak = !!breakControls && freeSlots(bt).length > 0;
 
   const delays = queueInfo ? delayStats(queueInfo.queue, queueInfo.states) : [];
   // Týmy simulace: nastavují se v tréninku, dokud simulace nezačala (pak jsou zamčené).
@@ -187,8 +200,10 @@ export function TrainingPage({
   const simNext =
     firstSim >= 0 &&
     !simStarted &&
-    queueInfo!.queue.slice(0, firstSim).every((e) => e.kind === 'pause' || queueInfo!.states.get(e.id)?.startedAt !== undefined);
-  const simSetup = simSetupNode(simNext);
+    queueInfo!.queue.slice(0, firstSim).every((e) => e.kind !== 'item' || queueInfo!.states.get(e.id)?.startedAt !== undefined);
+  // Simulace ligy: místo „Týmy pro simulaci“ týmy s kapitány, zápis za kapitány a úprava týmů (30. 11. 2026).
+  const league = !!schedule?.sections.some(isLeague);
+  const simSetup = league ? <LeaguePanel training={training} schedule={schedule!} names={names} viewer={viewer} actions={store} /> : simSetupNode(simNext);
   /** PRD 4.8: Zahájit / Ukončit u každého utkání; skóre jde zadat až po zahájení. */
   const itemTiming: ItemTiming | undefined = queueInfo
     ? {
@@ -241,6 +256,10 @@ export function TrainingPage({
       lockForMatch(m.id);
       store.bumpScore(training.id, m, field, delta);
     },
+    onBumpTwo: (m: Match, field: 'ga' | 'gb') => {
+      lockForMatch(m.id);
+      store.bumpScoreTwo(training.id, m, field);
+    },
   };
 
   /** Konfigurovatelný trénink: zápis výsledku zamkne kola až po to, do kterého patří (PRD 4.6). */
@@ -261,7 +280,7 @@ export function TrainingPage({
     for (const [key, k] of pauseRows(schedule)) {
       const p = pauseList[k];
       if (p)
-        pauseSlots.set(key, <PauseInline p={p} current={cur?.id === p.id} now={pauseNow} manage={manage} onStartPause={onStartPause} onNextRound={onNextRound} />);
+        pauseSlots.set(key, <PauseInline p={p} current={cur?.id === p.id} manage={manage} onStartPause={onStartPause} onNextRound={onNextRound} />);
     }
   }
   const flowBar = (showPause: boolean) => schedule && queueInfo && (
@@ -311,6 +330,8 @@ export function TrainingPage({
             onTapSolo={onTapSolo}
             pause={pauseList.find((p) => p.state !== 'over') ?? null}
             rounds={rounds}
+            viewer={viewer}
+            league={store}
           />
         ) : (
           <p className="note">V tomhle tréninku nehraješ.</p>
@@ -353,7 +374,7 @@ export function TrainingPage({
         </p>
       )}
 
-      {schedule && <TrainingSummary schedule={schedule} scores={training.scores} attendees={training.attendees} names={names} delays={delays} me={viewer.playerId} />}
+      {schedule && <TrainingSummary schedule={schedule} training={training} scores={training.scores} attendees={training.attendees} names={names} delays={delays} me={viewer.playerId} />}
 
       {flowBar(false)}
 

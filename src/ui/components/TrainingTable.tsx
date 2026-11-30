@@ -5,10 +5,12 @@ import { isEmptyScore } from '../../domain/training';
 import { BREAK_OPTIONS } from '../../domain/breaks';
 import { clockAt, soloKey, soloMetric } from '../../domain/solo';
 import { drillCount } from '../../domain/drillTap';
-import type { BreakDef, Cell, Match, MatchId, PlayerId, Schedule, ScheduleRow, Score, SoloKey, Training } from '../../domain/types';
+import type { BreakDef, Cell, Match, MatchId, PlayerId, Schedule, ScheduleRow, ScheduleSection, Score, SoloKey, Training } from '../../domain/types';
+import { phaseChip } from '../leagueView';
+import { LeagueResult } from './LeaguePanel';
 import { flatRows, rowKey } from '../now';
 import { railClass, railLine, stateLabel, type RoundStatus } from '../roundState';
-import { collapsedDone, finishedBySolo, finishedByScore, placeOf, roundNumbers, rowMinutes, keepLast, rowName, rowSub, takesPart, upcomingRounds } from '../scheduleView';
+import { collapsedDone, foldsLeague, finishedBySolo, finishedByScore, placeOf, roundNumbers, rowMinutes, keepLast, rowName, rowSub, takesPart, upcomingRounds } from '../scheduleView';
 import { plural } from '../format';
 import { BlockEntry, hasProgress, hasRoundHelp, ItemProgress, RoundHelp, type TapSolo } from './BlockEntry';
 import { HelpToggle } from './HelpToggle';
@@ -17,6 +19,7 @@ import { EditToggle } from './EditToggle';
 import { drillItemId } from '../../domain/queue';
 import { rowKind } from '../../domain/progress';
 import type { ItemTiming } from './Timing';
+import { penaltiesPending } from '../../domain/finished';
 
 interface Props {
   schedule: Schedule;
@@ -37,7 +40,7 @@ interface Props {
   breaks?: BreakControls;
   timing?: ItemTiming;
   onTapSolo?: TapSolo;
-  /** Panel „Týmy pro simulaci“ – zobrazí se u sekce simulace. */
+  /** Panel u sekce simulace: „Týmy pro simulaci“, u simulace ligy týmy, zápis a úprava týmů (LeaguePanel). */
   simSetup?: ReactNode;
   /** Přihlášený hráč: zlatý pruh u kol s jeho účastí a jméno tučně zlatě. */
   me?: PlayerId | null;
@@ -105,6 +108,23 @@ export function BreakEditor({ i, c }: { i: number; c: BreakControls }) {
       )}
     </span>
   );
+}
+
+/** Sekce simulace ligy (řádky fází), ne stará simulace ve vlnách. */
+export const isLeague = (sec: ScheduleSection): boolean => sec.rows.some((r) => !!r.league);
+
+/** Stav nepotvrzené fáze ligy v řádku rozpisu (kdo píše zápis / zápis před fází / před losem). */
+export function LeagueRowChip({ row, training }: { row: ScheduleRow; training: Training }) {
+  const chip = row.league ? phaseChip(training, row.league.phaseId, row.league.status) : null;
+  return chip ? <span className={`lg-chip ${chip.kind}`}>{chip.text}</span> : null;
+}
+
+/**
+ * Výsledek simulace ligy v řádku sbalených odehraných kol (30. 11. 2026): když je sekce ligy sbalená (a s ní panel
+ * ligy), zůstane v Rozpisu vidět skóre zápasů s bodem za penalty, legy penalt a vítěz; podrobně v Souhrnu.
+ */
+export function LeagueFoldResult({ training, schedule, folded, names }: { training: Training; schedule: Schedule; folded: Set<string>; names: Record<PlayerId, string> }) {
+  return foldsLeague(schedule, folded) ? <LeagueResult training={training} schedule={schedule} names={names} label="Simulace ligy" className="fold-league" /> : null;
 }
 
 /** Jména hráčů; moje tučně zlatě (18. 11. 2026). */
@@ -331,7 +351,8 @@ export function TrainingTable({ schedule: s, training, names, rounds = null, pau
   const [prog, setProg] = useState<string | null>(null);
   // Otevřená nápověda kola (otazník u názvu, 19. 11. 2026): klíč řádku.
   const [help, setHelp] = useState<string | null>(null);
-  const folded = collapsedDone(s, rounds, running);
+  // Remíza simulace ligy: penalty se ťukají z panelu ligy – sekce zůstane rozbalená.
+  const folded = collapsedDone(s, rounds, running, penaltiesPending(training, s));
   const doneRounds = [...folded].filter((k) => numbers.has(k)).length;
   const hidden = (key: string) => !showDone && folded.has(key);
   // Přetahování pauzy: která pauza se táhne a před / za které kolo by spadla.
@@ -367,6 +388,7 @@ export function TrainingTable({ schedule: s, training, names, rounds = null, pau
                   Odehráno {doneRounds} {plural(doneRounds, 'kolo', 'kola', 'kol')}
                   <span>{showDone ? 'skrýt' : 'zobrazit výsledky'}</span>
                 </button>
+                {!showDone && <LeagueFoldResult training={training} schedule={s} folded={folded} names={names} />}
               </td>
             </tr>
           )}
@@ -380,7 +402,7 @@ export function TrainingTable({ schedule: s, training, names, rounds = null, pau
                 <th colSpan={cols} scope="colgroup">
                   {sec.title}
                   {sec.subtitle && <span> – {sec.subtitle}</span>}
-                  {sec.id === 'sim' && s.teams && (
+                  {sec.id === 'sim' && s.teams && !isLeague(sec) && (
                     <span className="sec-teams">
                       <span>
                         Tým A: <Names ids={s.teams.A} names={names} me={me} sep=", " />. Tým B: <Names ids={s.teams.B} names={names} me={me} sep=", " />.
@@ -498,6 +520,7 @@ export function TrainingTable({ schedule: s, training, names, rounds = null, pau
                         </span>
                         {rowSub(min, row) && <span className="cell-sub">{rowSub(min, row)}</span>}
                         {progress && <span className="cell-sub">{progress}</span>}
+                        <LeagueRowChip row={row} training={training} />
                       </td>
                       {visible.map((j) => {
                         const c = row.cells[j];

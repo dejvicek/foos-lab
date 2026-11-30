@@ -466,13 +466,87 @@ export const EXPLANATIONS: ExplanationGroup[] = [
         ]
       },
       {
+        "name": "Simulace ligy – zkrácená",
+        "parts": [
+          {
+            "text": "Dva týmy podle výkonu v tomto tréninku, kapitáni jsou dva nejlepší, domácí losuje appka. Týmy se určí, až skončí všechna utkání před simulací."
+          },
+          {
+            "text": "Kapitáni píšou zápis jen na nadcházející fázi: hosté vždy první, domácí vidí jejich potvrzený zápis. Kde se volí disciplína, nejdřív volí domácí. Fáze začne, až potvrdí oba."
+          },
+          {
+            "text": "Počet klíčů = velikost menšího týmu (nejvýš 4), hráči navíc jsou náhradníci. Hrají se 4 zápasy: čtyřhry a singly podle klíčů, poslední Goalie war nebo 1 na 1 podle volby domácích."
+          },
+          {
+            "text": "Ve čtyřhrách kapitán obsazuje klíče (domácí A–D, hosté 1–4), v ostatních zápasech vybírá hráče přímo, i náhradníka. Hráč hraje nejvýš za jeden klíč a nejvýš jeden singl, v jedné fázi nejvýš jeden zápas. Střídá se jen před fází."
+          },
+          {
+            "text": "Zápasy na legy podle formátu simulace tréninku (BO3 do 6, nebo BO5 do 5), rozhodující leg o 2 góly se stropem."
+          },
+          {
+            "text": "Bod za vyhraný zápas. Při 2 : 2 rozhodnou penalty. Penalty: kapitáni napíšou pořadí střelců naslepo, appka losuje, kdo začíná. Hrají se na dva vítězné legy; při rovnosti po všech dvojicích náhlá smrt."
+          }
+        ]
+      },
+      {
+        "name": "Simulace ligy – úplná",
+        "parts": [
+          {
+            "text": "Dva týmy podle výkonu v tomto tréninku, kapitáni jsou dva nejlepší, domácí losuje appka. Týmy se určí, až skončí všechna utkání před simulací."
+          },
+          {
+            "text": "Kapitáni píšou zápis jen na nadcházející fázi: hosté vždy první, domácí vidí jejich potvrzený zápis. Kde se volí disciplína, nejdřív volí domácí. Fáze začne, až potvrdí oba."
+          },
+          {
+            "text": "Ligové pořadí: 1 + 2 čtyřhry AB : 12 a CD : 34 · 3 + 4 singl a Goalie war nebo 1 na 1 (volí domácí) · 5 2ball nebo 4 na 4 (volí domácí) · 6 + 7 AD : 13 a BC : 24 · 8 + 9 AC : 23 a BD : 14 · 10 singl."
+          },
+          {
+            "text": "Ve čtyřhrách kapitán obsazuje klíče (domácí A–D, hosté 1–4), v ostatních zápasech vybírá hráče přímo, i náhradníka. Hráč hraje nejvýš za jeden klíč a nejvýš jeden singl, v jedné fázi nejvýš jeden zápas. Střídá se jen před fází."
+          },
+          {
+            "text": "Zápasy na legy podle formátu simulace tréninku (BO3 do 6, nebo BO5 do 5), rozhodující leg o 2 góly se stropem. 2ball a 4 na 4 vždy BO3 do 6, poslední leg o 2 góly se stropem 10."
+          },
+          {
+            "text": "Bod za vyhraný zápas. Při 5 : 5 rozhodnou penalty. Penalty: kapitáni napíšou pořadí střelců naslepo, appka losuje, kdo začíná. Hrají se na dva vítězné legy; při rovnosti po všech dvojicích náhlá smrt."
+          }
+        ]
+      },
+      {
+        "name": "2ball",
+        "parts": [
+          {
+            "text": "2 na 2 se dvěma míčky najednou (pravidla „2-ball rollerball“ podle fotbalky.eu). Podávají oba obránci současně z bližších rohů."
+          },
+          {
+            "text": "Limit 10 s na tyči, míček nesmí stát déle než 1 s, střelba z hrany je zakázaná."
+          },
+          {
+            "text": "Body: dají-li gól obě strany zároveň, nikdo nic; dá-li gól jedna strana a druhý míček zastaví pod kontrolou („STOP“), 1 bod; dá-li jedna strana oba, 2 body. Leg proto může skončit i 7 : 5."
+          },
+          {
+            "text": "BO3 do 6, poslední leg o 2 góly se stropem 10. Kapitán vybírá 2 hráče. 2 body = tlačítko +2."
+          }
+        ]
+      },
+      {
+        "name": "4 na 4",
+        "parts": [
+          {
+            "text": "Normální ligová pravidla, jen každou tyč drží jeden hráč: 4 hráči na straně, jedna ruka na tyči. Druhou rukou se hráč nesmí dotýkat stolu ani ostatních hráčů – jinak ztráta míče."
+          },
+          {
+            "text": "BO3 do 6, poslední leg o 2 góly se stropem 10. Kapitán vybírá 4 hráče."
+          }
+        ]
+      },
+      {
         "name": "Role rozhodčího",
         "parts": [
           {
-            "text": "Kdo zrovna nehraje, je rozhodčí: první čekající u stolu 1, druhý u stolu 2 a tak dál. Rozhodčí hlídá kolo Zeď a čas kola a v Dani za ztrátu čárkuje ztráty a rozhoduje sporné ztráty. Rozhodnutí platí, nediskutuje se. Daň se hraje vždy s rozhodčím u každého stolu; ztráty se jinde nezapisují."
+            "text": "Kdo zrovna nehraje, je rozhodčí: první čekající u stolu 1, druhý u stolu 2 a tak dál. Rozhodčí hlídá kolo Zeď a v Dani za ztrátu čárkuje ztráty a rozhoduje sporné ztráty. Rozhodnutí platí, nediskutuje se. Daň se hraje vždy s rozhodčím u každého stolu; ztráty se jinde nezapisují."
           },
           {
-            "text": "Kolo končí dohraným legem, čas je jen pojistka, aby trénink držel čas: když vyprší, zapíše se aktuální stav a jde se dál. Aby se nedalo hrát na čas, rozhodčí vymáhá limity držení míče (10 s na pětce, 15 s na trojce). Pomalá hra je záměr jen v kole Zeď."
+            "text": "Aby se nedalo hrát na čas, rozhodčí vymáhá limity držení míče (10 s na pětce, 15 s na trojce). Pomalá hra je záměr jen v kole Zeď."
           }
         ]
       }

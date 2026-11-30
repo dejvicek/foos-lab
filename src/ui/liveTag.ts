@@ -1,7 +1,8 @@
 import { pauseStates, trainingStarted } from '../domain/queue';
 import { canBuildSchedule, buildSchedule } from '../domain/schedule';
-import type { PlayerId, Training } from '../domain/types';
-import type { ItemState } from '../domain/queue';
+import type { PlayerId, Schedule, Training } from '../domain/types';
+import { trainingDone } from '../domain/finished';
+import type { ItemState, QueueEntry } from '../domain/queue';
 import { todayIso } from './dates';
 import { trainingQueue } from './queue';
 import { playingRow, roundStates } from './roundState';
@@ -10,13 +11,13 @@ import { playingRow, roundStates } from './roundState';
 const STALE_MS = 12 * 60 * 60_000;
 
 /**
- * Trénink právě běží: je zahájený, něco zbývá dohrát a od prvního zahájení neuplynulo 12 hodin
+ * Trénink právě běží: je zahájený, něco zbývá dohrát (trainingDone) a od prvního zahájení neuplynulo 12 hodin
  * (zapomenuté potvrzení). Proběhlý trénink tedy neběží – i bez potvrzeného konce.
  */
-export function trainingRunning(t: Training, states: Map<string, ItemState>, nowMs: number): boolean {
+export function trainingRunning(t: Training, s: Schedule, queue: QueueEntry[], states: Map<string, ItemState>, nowMs: number): boolean {
   if (!trainingStarted(t)) return false;
-  const all = [...states.values()];
-  if (all.length && all.every((x) => x.state === 'done')) return false;
+  // Dohraný: i simulace ligy dohraná (fáze nečeká na zápis, remíza na penalty – 30. 11. 2026).
+  if (trainingDone(t, s, queue, states)) return false;
   const startedAt = Math.min(...Object.values(t.playTimes ?? {}).flatMap((p) => (p.startedAt !== undefined ? [p.startedAt] : [])));
   return !(Number.isFinite(startedAt) && nowMs - startedAt > STALE_MS);
 }
@@ -35,8 +36,7 @@ export function liveTag(t: Training, playerId: PlayerId | null, now: Date): stri
   const s = buildSchedule(t);
   const nowMs = now.getTime();
   const { queue, states } = trainingQueue(t, nowMs, s);
-  const all = [...states.values()];
-  if (all.length && all.every((x) => x.state === 'done')) return today ? 'Dnes, dohráno' : null;
+  if (trainingDone(t, s, queue, states)) return today ? 'Dnes, dohráno' : null;
   const startedAt = Math.min(...Object.values(t.playTimes ?? {}).flatMap((p) => (p.startedAt !== undefined ? [p.startedAt] : [])));
   if (Number.isFinite(startedAt) && nowMs - startedAt > STALE_MS) return today ? 'Dnes' : null;
   const ref = playingRow(s, roundStates(s, states, pauseStates(queue, t.playTimes ?? {}, nowMs)));

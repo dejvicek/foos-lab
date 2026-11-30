@@ -12,8 +12,9 @@ import { EditToggle } from './EditToggle';
 import { TableNo } from './TableNo';
 import { drillItemId } from '../../domain/queue';
 import { rowKind } from '../../domain/progress';
-import { CompactCell, Names, RailNode, soloProgress, type BreakControls } from './TrainingTable';
+import { CompactCell, isLeague, LeagueFoldResult, LeagueRowChip, Names, RailNode, soloProgress, type BreakControls } from './TrainingTable';
 import { BREAK_OPTIONS } from '../../domain/breaks';
+import { penaltiesPending } from '../../domain/finished';
 
 interface Props {
   schedule: Schedule;
@@ -55,7 +56,8 @@ export function RoundCards({ schedule: s, training, names, rounds = null, pauseS
   // Otevřená nápověda kola (otazník v hlavičce, 19. 11. 2026): klíč řádku.
   const [help, setHelp] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
-  const folded = collapsedDone(s, rounds, running);
+  // Remíza simulace ligy: penalty se ťukají z panelu ligy – sekce zůstane rozbalená.
+  const folded = collapsedDone(s, rounds, running, penaltiesPending(training, s));
   const doneRounds = [...folded].filter((k) => numbers.has(k)).length;
   return (
     <div className="round-cards has-rail" aria-label="Rozpis tréninku">
@@ -66,6 +68,7 @@ export function RoundCards({ schedule: s, training, names, rounds = null, pauseS
             Odehráno {doneRounds} {plural(doneRounds, 'kolo', 'kola', 'kol')}
             <span>{showDone ? 'skrýt' : 'zobrazit'}</span>
           </button>
+          {!showDone && <LeagueFoldResult training={training} schedule={s} folded={folded} names={names} />}
         </div>
       )}
       {s.sections.map((sec, si) => {
@@ -81,7 +84,7 @@ export function RoundCards({ schedule: s, training, names, rounds = null, pauseS
               {sec.subtitle && <span> – {sec.subtitle}</span>}
             </h3>
             {sec.id === 'sim' && simSetup && <div className={line || undefined}>{simSetup}</div>}
-            {sec.id === 'sim' && s.teams && (
+            {sec.id === 'sim' && s.teams && !isLeague(sec) && (
               <p className={['note', line].filter(Boolean).join(' ')}>
                 Tým A: <Names ids={s.teams.A} names={names} me={me} sep=", " />. Tým B: <Names ids={s.teams.B} names={names} me={me} sep=", " />.
               </p>
@@ -235,6 +238,7 @@ export function RoundCards({ schedule: s, training, names, rounds = null, pauseS
                     {/* Pod tím: délka kola vlevo, do kolika se hraje vpravo (19. 11. 2026). */}
                     <span className="tile-sub">
                       <span>{rowSub(min, row, progress, false)}</span>
+                      <LeagueRowChip row={row} training={training} />
                       {rowGoal(row) && (
                         <b className="tile-goal" title={rowFormat(row) ?? undefined}>
                           {rowGoal(row)}

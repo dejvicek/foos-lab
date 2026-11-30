@@ -6,10 +6,15 @@ import { MyTimeline, RoundTileHead, roundName } from './RoundHeader';
 import { CompactCell, Names } from './TrainingTable';
 import { TableNo } from './TableNo';
 import { flatRows, rowKey } from '../now';
-import type { RoundStatus } from '../roundState';
+import { pauseRows, type RoundStatus } from '../roundState';
 import { keepLast, rowGoal, rowMinutes, rowName } from '../scheduleView';
-import { myAssignments, type Assignment } from '../../domain/my';
-import type { Match, MatchId, PlayerId, Schedule, Score, SoloKey, Training } from '../../domain/types';
+import { canWriteLineup, myAssignments, type Assignment, type Viewer } from '../../domain/my';
+import type { LeagueSide, Match, MatchId, PlayerId, Schedule, Score, SoloKey, Training } from '../../domain/types';
+import { keysPerTeam, leaguePhases, lineupKey, reconcileSetup } from '../../domain/league';
+import { currentPhase, phaseStatus } from '../../domain/lineup';
+import { leagueSheet } from '../../domain/leagueSheet';
+import { LeagueLineup, LeagueStatus, actsFor, writeForText, type LeagueActions } from './LeagueLineup';
+import { PenaltyShootout } from './PenaltyShootout';
 import { BlockEntry, GameProgress, hasRoundHelp, RoundHelp, type TapEntry, type TapSolo } from './BlockEntry';
 import { ReadyMirror, type ReadySlot } from './ScoreMirror';
 import type { ItemTiming } from './Timing';
@@ -39,6 +44,10 @@ interface Props {
   pause?: PauseState | null;
   /** Stav kol podle skutečnosti: barvy osy (odehraná plně) nezávisle na zobrazeném kole (19. 11. 2026). */
   rounds?: Map<string, RoundStatus> | null;
+  /** Kdo se dívá (práva zápisu sestavy a penalt simulace ligy); chybí = hráč bez dalších práv. */
+  viewer?: Viewer;
+  /** Zápisy simulace ligy (sestavy, penalty); chybí = jen stav zápisu. */
+  league?: LeagueActions;
 }
 
 function missing(a: Assignment, t: Training): boolean {
@@ -85,15 +94,47 @@ export function MyTable(props: Props) {
   const own = list.map((x, k) => ({ k, s: stOf(x) })).filter((x) => x.s);
   const lastEnded = [...own].reverse().find((x) => x.s!.endedAt !== undefined)?.k ?? -1;
   const firstOpen = own.find((x) => x.s!.endedAt === undefined)?.k ?? -1;
-  // Otevřít: hra na řadě / rozehraná, jinak poslední dohrané kolo (další nabídne lišta), jinak první moje kolo.
+  // Simulace ligy (30. 11. 2026): fáze bez potvrzených sestav nemá utkání – kapitán píše zápis, ostatní vidí stav.
+  const viewer = props.viewer ?? { playerId, isAdmin: false };
+  const setup = training.league ? reconcileSetup(training.league, training.attendees) : null;
+  const phases = setup ? leaguePhases(setup.length, keysPerTeam(setup)) : [];
+  const mySide: LeagueSide | null = setup ? (setup.home.includes(playerId) ? 'home' : setup.guest.includes(playerId) ? 'guest' : null) : null;
+  const writeSide = mySide && canWriteLineup(viewer, training, mySide) ? mySide : null;
+  // Organizátor / admin, který hraje a není kapitán, píše za kapitána své strany (30. 11. 2026).
+  const actingFor = !!setup && !!writeSide && actsFor(setup, writeSide, playerId);
+  const writeLabel = actingFor ? writeForText(setup!, writeSide!, names) : 'Tvůj zápis';
+  const phaseOf = (row: Assignment['row']) =>
+    setup && row.league && row.league.status !== 'confirmed' && row.league.status !== 'pending' ? (phases.find((p) => p.id === row.league!.phaseId) ?? null) : null;
+  const curPhase = setup ? currentPhase(setup, training.lineups ?? {}) : null;
+  const lineupIdx = curPhase ? list.findIndex((x) => x.row.league?.phaseId === curPhase.id) : -1;
+  // Zápis je teď to hlavní, když před ním nemám neskončenou hru.
+  const lineupNow = lineupIdx >= 0 && (firstOpen < 0 || lineupIdx < firstOpen);
+  /** Je na řadě zápis strany (volba domácích → hosté → domácí)? */
+  const myTurn = (row: Assignment['row']) => {
+    const ph = phaseOf(row);
+    if (!ph || !writeSide || ph.id !== curPhase?.id || training.lineups?.[lineupKey(ph.id, writeSide)]?.confirmedAt != null) return false;
+    const st = phaseStatus(ph, training.lineups ?? {});
+    return st === 'choice' || st === 'home' ? writeSide === 'home' : writeSide === 'guest';
+  };
+  // Otevřít: hra na řadě / rozehraná, jinak poslední dohrané kolo (další nabídne lišta), jinak zápis sestavy, jinak první moje kolo.
   const startIdx = () =>
-    activeIdx >= 0 ? activeIdx : lastEnded >= 0 ? lastEnded : firstOpen >= 0 && timing ? firstOpen : initialIndex(list, since, training);
+    activeIdx >= 0
+      ? activeIdx
+      : lastEnded >= 0
+        ? lastEnded
+        : lineupNow
+          ? lineupIdx
+          : firstOpen >= 0 && timing
+            ? firstOpen
+            : initialIndex(list, since, training);
   const [idx, setIdx] = useState(startIdx);
   const [fix, setFix] = useState(false);
   // Nápověda kola pod řádkem se stolem (otazník v hlavičce, 19. 11. 2026).
   const [help, setHelp] = useState(false);
   // Nápověda karty Další kolo (otazník v její hlavičce, 19. 11. 2026).
   const [nextHelp, setNextHelp] = useState(false);
+  // Během běžící pauzy je ▼ nad pauzou, dokud si hráč na ose nevybere kolo (pamatuje se ID pauzy, další pauza zase od pauzy).
+  const [pickedIn, setPickedIn] = useState<string | null>(null);
   const activeId = activeIdx >= 0 ? itemOf(list[activeIdx]) : null;
   // Další hra je na řadě: přepnout na ni – ne však z dohraného kola (tam ji nabídne lišta Další kolo).
   useEffect(() => {
@@ -104,6 +145,7 @@ export function MyTable(props: Props) {
   const i = Math.min(idx, list.length - 1);
   const a = list[i];
   const go = (j: number) => {
+    setPickedIn(props.pause?.id ?? null);
     setFix(false);
     setHelp(false);
     setNextHelp(false);
@@ -123,8 +165,9 @@ export function MyTable(props: Props) {
     return ref ? rowKey(ref) : '';
   };
   const secOf = (row: Assignment['row']) => schedule.sections.find((x) => x.rows.includes(row));
-  // Další kolo: první moje neskončené kolo po zobrazeném.
-  const nextIdx = list.findIndex((x, k) => k > i && stOf(x) && !ended(x));
+  // Další kolo: první moje neskončené kolo po zobrazeném, nebo fáze ligy, která čeká na zápis.
+  const nextIdx = list.findIndex((x, k) => k > i && ((stOf(x) && !ended(x)) || k === lineupIdx));
+  const lineupPhase = phaseOf(a.row);
   // Odehraná kola na ose (plná barva) podle skutečnosti, ne podle zobrazeného kola (19. 11. 2026, *rozhodnutí uživatele*):
   // kde hraju / cvičím, hned po konci mého utkání; Volno, až je dohrané celé kolo.
   const roundDone = (row: Assignment['row']) => {
@@ -137,11 +180,9 @@ export function MyTable(props: Props) {
   /** Proč další utkání ještě nejde hrát (lišta Další kolo i proužek čekajícího kola). */
   const waitWhy = (x: Assignment, s: ItemState): { text: string; left?: number } => {
     if (s.waitingFor === 'training') return { text: 'Trénink ještě nezačal' };
-    if (s.waitingFor === 'pause') {
-      const p = props.pause;
-      if (p?.state === 'running' && p.endsAt !== undefined) return { text: `Pauza ${p.min} min`, left: p.endsAt - now };
-      return { text: 'Čeká se na pauzu – spustí ji organizátor' };
-    }
+    if (s.waitingFor === 'lineup') return { text: 'Čeká se na zápis' };
+    // Pauza začne sama po dohrání utkání před ní (27. 11. 2026); odpočet ukazuje lišta pauzy (varianta C), tady jen „Po pauze“.
+    if (s.waitingFor === 'pause' || (props.pause && afterPause(x))) return { text: 'Po pauze' };
     if (s.blockedBy?.length) {
       const mine = x.match ? (x.match.sideA.includes(playerId) ? x.match.sideA : x.match.sideB) : [];
       const opp = s.blockedBy.every((p) => !mine.includes(p)) && !!x.match;
@@ -149,6 +190,21 @@ export function MyTable(props: Props) {
     }
     return { text: 'Čeká se na stůl' };
   };
+
+  /**
+   * Kolo je v rozpisu až za pauzou, která je na řadě (props.pause). Podle pořadí řádků, ne podle `activeAt`: to je null,
+   * když kolo po pauze čeká i na hráče z jiného kola po pauze – karta Pauza pak chyběla (bug 27. 11. 2026).
+   */
+  function afterPause(x: Assignment): boolean {
+    const p = props.pause;
+    if (!p) return false;
+    const k = Number(p.id.split('|')[1]);
+    const key = [...pauseRows(schedule)].find(([, j]) => j === k)?.[0];
+    if (key === undefined) return false;
+    const refs = flatRows(schedule);
+    const at = refs.findIndex((r) => rowKey(r) === key);
+    return refs.findIndex((r) => schedule.sections[r.section].rows[r.row] === x.row) > at;
+  }
 
   /** Je výsledek dohraný (leg / všechny pokusy / Rozcvička doběhla)? */
   const over = (x: Assignment, s: ItemState | undefined): boolean => {
@@ -196,6 +252,16 @@ export function MyTable(props: Props) {
   );
   /** Stavový proužek karty (19. 11. 2026): Na řadě · Hraje se · Dohráno · důvod čekání. */
   const strip = (() => {
+    if (lineupPhase)
+      return myTurn(a.row) ? (
+        <div className="c-state live turn" role="status">
+          <span>● {writeLabel}</span>
+        </div>
+      ) : (
+        <div className="c-state wait" role="status">
+          <span>Čeká se na zápis sestav</span>
+        </div>
+      );
     if (a.role === 'wait' || !ist) return null;
     if (isEnded)
       return (
@@ -267,18 +333,34 @@ export function MyTable(props: Props) {
   };
 
   /**
+   * Pauza (27. 11. 2026, *rozhodnutí uživatele*, varianta C „Lišta“): odpočet ukazuje lišta pod hlavičkou na všech
+   * stránkách (PauseBanner); Moje hry zůstávají jako mimo pauzu – karta Další kolo jen řekne „Po pauze“ a na ose je
+   * běžící pauza vyšší dílek (aktuální), dokud na ni moje další kolo čeká.
+   */
+  const pz = props.pause ?? null;
+  const nx = nextIdx >= 0 ? list[nextIdx] : undefined;
+  const nxs = nx ? stOf(nx) : undefined;
+  const nextAfterPause = !!pz && !!nx && !!nxs && nxs.startedAt === undefined && (nxs.waitingFor === 'pause' || afterPause(nx));
+  const pauseLive = nextAfterPause && pz!.state === 'running';
+  // Pauza na ose: první pauza před mým dalším kolem.
+  const livePause = (() => {
+    if (!pauseLive) return undefined;
+    const to = segs.findIndex((x) => x.kind === 'round' && x.row === nx!.row);
+    for (let j = to - 1; j >= 0; j--) if (segs[j].kind === 'break') return j;
+    return undefined;
+  })();
+
+  /**
    * Karta Další kolo (jen u dohraného kola) jako karta kola (19. 11. 2026, *rozhodnutí uživatele*): hlavička a stůl
    * jako v Rozpisu, čárkovaný rám v barvě druhu kola (na řadě plně, čeká světle); proužek Na řadě → Otevřít, jinak důvod.
    */
   const nextBar = (() => {
-    if (!(isEnded || (a.role === 'wait' && nextIdx >= 0)) || nextIdx < 0) return null;
+    if (!(isEnded || (a.role === 'wait' && nextIdx >= 0)) || nextIdx < 0 || lineupPhase) return null;
     const nx = list[nextIdx];
-    const s = stOf(nx)!;
-    const up = s.state === 'ready' || s.state === 'playing';
-    const w = up ? null : waitWhy(nx, s);
-    return (
-      <article className={`round-card next-bar ${up ? 'ready' : 'wait'} rk-${rowKind(nx.row)}`} aria-label={`Další kolo: ${nx.row.label}, ${rowName(nx.row, secOf(nx.row)?.id)}`}>
-        <span className="next-k">Další kolo{w?.left !== undefined ? ' · po pauze' : ''}</span>
+    const s = stOf(nx);
+    const head = (
+      <>
+        <span className="next-k">Další kolo</span>
         <RoundTileHead
           a={nx}
           name={keepLast(rowName(nx.row, secOf(nx.row)?.id))}
@@ -288,13 +370,55 @@ export function MyTable(props: Props) {
           me={playerId}
           help={hasRoundHelp(nx.row) ? { open: nextHelp, onToggle: () => setNextHelp(!nextHelp) } : undefined}
         />
+      </>
+    );
+    // Fáze ligy bez potvrzených sestav: kapitán na řadě otevře zápis, ostatní čekají.
+    if (!s) {
+      const turn = myTurn(nx.row);
+      return (
+        <article
+          className={`round-card next-bar ${turn ? 'ready' : 'wait'} rk-${rowKind(nx.row)}`}
+          aria-label={`Další kolo: ${nx.row.label}, ${rowName(nx.row, secOf(nx.row)?.id)}`}
+          onClick={turn ? (e) => !(e.target as HTMLElement).closest('button, a') && go(nextIdx) : undefined}
+        >
+          {head}
+          {turn ? (
+            <div className="c-state live" role="status">
+              <span>● {actingFor ? writeLabel : 'Tvůj zápis sestavy'}</span>
+              <button type="button" className="c-go" onClick={() => go(nextIdx)} aria-label={`Otevřít zápis: ${nx.row.label}`}>
+                Otevřít <span aria-hidden="true">›</span>
+              </button>
+            </div>
+          ) : (
+            <div className="c-state wait" role="status">
+              <b>Čeká se na zápis</b>
+            </div>
+          )}
+          {nextHelp && (
+            <div className="my-help help" role="region" aria-label="Nápověda: Další kolo">
+              <RoundHelp row={nx.row} untitledMain />
+            </div>
+          )}
+        </article>
+      );
+    }
+    const up = s.state === 'ready' || s.state === 'playing';
+    const w = up ? null : waitWhy(nx, s);
+    return (
+      <article
+        className={`round-card next-bar ${up ? 'ready' : 'wait'} rk-${rowKind(nx.row)}`}
+        aria-label={`Další kolo: ${nx.row.label}, ${rowName(nx.row, secOf(nx.row)?.id)}`}
+        // Kolo na řadě otevře ťuknutí kamkoli na kartu (tlačítka v ní – nápověda, Otevřít – dělají své).
+        onClick={up ? (e) => !(e.target as HTMLElement).closest('button, a') && go(nextIdx) : undefined}
+      >
+        {head}
         {tableRows(nx)}
         {up ? (
           <div className="c-state live" role="status">
-            <span>● Na řadě</span>
-            {/* Odkaz jako Opravit v proužku Dohráno (19. 11. 2026, *rozhodnutí uživatele*). */}
-            <button type="button" className="link" onClick={() => go(nextIdx)} aria-label={`Otevřít ${nx.row.label}: ${roundName(nx)}`}>
-              Otevřít
+            <span>● Na řadě{s.table !== null ? ` · stůl ${s.table}` : ''}</span>
+            {/* Výrazné tlačítko místo odkazu (27. 11. 2026, *rozhodnutí uživatele*); ťuknout jde i kamkoli na kartu. */}
+            <button type="button" className="c-go" onClick={() => go(nextIdx)} aria-label={`Otevřít ${nx.row.label}: ${roundName(nx)}`}>
+              Otevřít <span aria-hidden="true">›</span>
             </button>
           </div>
         ) : (
@@ -311,6 +435,29 @@ export function MyTable(props: Props) {
       </article>
     );
   })();
+
+  /**
+   * Hraju zápas fáze N a na řadě je zápis mé strany na fázi N+1 (30. 11. 2026): krátká karta pod zápasem otevře zápis.
+   * Psát dopředu jde, fáze N+1 začne až po konci fáze N (brána ve frontě). Na řadě = stejné pořadí jako proužek zápisu.
+   */
+  const lineupHint =
+    !!a.row.league && !lineupPhase && started && !isEnded && lineupIdx >= 0 && lineupIdx !== i && myTurn(list[lineupIdx].row) ? (
+      <aside className={`round-card next-bar ready lineup-hint rk-${rowKind(list[lineupIdx].row)}`} aria-label="Zápis na další fázi">
+        <div className="c-state live">
+          <span>● Napiš zápis na další fázi</span>
+          <button type="button" className="c-go" onClick={() => go(lineupIdx)} aria-label={`Otevřít zápis: ${list[lineupIdx].row.label}`}>
+            Otevřít <span aria-hidden="true">›</span>
+          </button>
+        </div>
+      </aside>
+    ) : null;
+
+  // Penalty při remíze po posledním zápase (30. 11. 2026); po rozhodnutí jen u fází ligy.
+  const sheet = setup ? leagueSheet(training, schedule) : null;
+  const penaltyCard =
+    setup && sheet?.tie && props.league && (!sheet.penalty?.winner || !!a.row.league) ? (
+      <PenaltyShootout training={training} setup={setup} side={writeSide} viewer={viewer} names={names} actions={props.league} score={[sheet.points[0], sheet.points[1]]} />
+    ) : null;
 
   const entry = (
     <BlockEntry
@@ -333,6 +480,24 @@ export function MyTable(props: Props) {
   );
   /** Akční zóna (19. 11. 2026): Připraven → zápis → Potvrdit konec → Průběh; oprava přes „Opravit“ v proužku. */
   const zone = (() => {
+    if (lineupPhase) {
+      // Zápis píše jen aktuální fáze; pozdější fáze počkají na potvrzení předchozí.
+      if (lineupPhase.id !== curPhase?.id)
+        return (
+          <div className="my-zone">
+            <p className="note">Zápis přijde na řadu po potvrzení předchozí fáze.</p>
+          </div>
+        );
+      return (
+        <div className="my-zone">
+          {writeSide && props.league ? (
+            <LeagueLineup key={`${lineupPhase.id}|${writeSide}`} training={training} setup={setup!} side={writeSide} phase={lineupPhase} names={names} actions={props.league} viewerId={playerId} />
+          ) : (
+            <LeagueStatus training={training} setup={setup!} phase={lineupPhase} names={names} />
+          )}
+        </div>
+      );
+    }
     if (a.role === 'wait' || !ist || !myItemId) return null;
     const left = timing?.autoEndIn?.(myItemId) ?? null;
     const confirmEnd = (
@@ -397,11 +562,14 @@ export function MyTable(props: Props) {
     <section className={`my-table${started && !isEnded && !isOver && !fix ? ' playing' : ''}`} aria-label="Moje kolo">
       <MyTimeline
         segs={segs}
-        current={i}
+        livePause={livePause}
+        // ▼ nad běžící pauzou, dokud si hráč nevybere kolo (27. 11. 2026, *rozhodnutí uživatele*).
+        pauseCurrent={livePause !== undefined && pickedIn !== pz?.id}
+        current={livePause !== undefined && pickedIn !== pz?.id ? -1 : i}
         played={played}
         // Vyšší dílek = aktuální kolo: na řadě / rozehrané plnou barvou, jinak moje další kolo, které na něco čeká,
         // světle jako neodehrané (19. 11. 2026, *rozhodnutí uživatele*).
-        active={activeIdx >= 0 ? activeIdx : firstOpen >= 0 ? firstOpen : undefined}
+        active={pauseLive ? undefined : activeIdx >= 0 ? activeIdx : lineupNow ? lineupIdx : firstOpen >= 0 ? firstOpen : undefined}
         activeWaits={activeIdx < 0}
         activeOnTurn={activeIdx >= 0 && stOf(list[activeIdx])?.state === 'ready'}
         startTime={training.startTime}
@@ -409,6 +577,7 @@ export function MyTable(props: Props) {
         prev={{ disabled: i === 0, onClick: () => go(i - 1) }}
         next={{ disabled: i === list.length - 1, onClick: () => go(i + 1) }}
       />
+      {penaltyCard}
       {nextBar}
       {/* Po mém posledním kole „Tvůj trénink“ (20. 11. 2026). */}
       {nextIdx < 0 && own.length > 0 && own.every((x) => x.s!.endedAt !== undefined) && <TrainingRecap training={training} playerId={playerId} />}
@@ -423,7 +592,7 @@ export function MyTable(props: Props) {
           me={playerId}
           help={hasRoundHelp(a.row) ? { open: help, onToggle: () => setHelp(!help) } : undefined}
         />
-        {tableRows(a)}
+        {!lineupPhase && tableRows(a)}
         {strip}
         {help && (
           <div className="my-help help" role="region" aria-label="Nápověda">
@@ -432,6 +601,7 @@ export function MyTable(props: Props) {
         )}
       </article>
       {zone}
+      {lineupHint}
     </section>
   );
 }

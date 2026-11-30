@@ -1,4 +1,4 @@
-import { bump, bumpLimit, legOver, MAX_LOSSES, maxLosses, setLosses, tableScore, taxGoal, winnerFor } from './legState';
+import { bump, bumpLimit, bumpTwo, legOver, MAX_LOSSES, maxLosses, setLosses, tableScore, taxGoal, tapMax, twoPoints, twoScoreOk, winnerFor } from './legState';
 import type { Match } from './types';
 
 const m = (over: Partial<Match> = {}): Match => ({
@@ -91,5 +91,64 @@ describe('Daň za ztrátu: ztráta je hned gól soupeře', () => {
     expect(setLosses(tax, { ga: 1, gb: 3, la: 2, lb: 0 }, 'la', 1)).toEqual({ ga: 1, gb: 2, la: 1, lb: 0 });
     expect(setLosses(tax, {}, 'lb', 9)).toEqual({ ga: 6, gb: 0, la: 0, lb: 6 }); // strop
     expect(setLosses(plain, { ga: 0, gb: 0 }, 'la', 2)).toEqual({ ga: 0, gb: 0, la: 2, lb: 0 });
+  });
+});
+
+describe('2ball: +2 jedním ťuknutím (30. 11. 2026)', () => {
+  const two = (over: Partial<Match> = {}) => m({ block: 'sim', discipline: 'twoBall', bestOf: 3, legTo: 6, ...over });
+  it('leg do 6 jde ukončit o bod výš (7 : 5); dohraný leg už +2 nedostane', () => {
+    expect(bumpTwo(two(), { ga: 5, gb: 5 }, 'ga')).toEqual({ score: { ga: 7, gb: 5 }, goals: 2, max: 7 });
+    expect(legOver(two(), { ga: 7, gb: 5 })).toEqual({ over: true, winner: 'A' });
+    expect(bumpTwo(two(), { ga: 4, gb: 0 }, 'ga')).toEqual({ score: { ga: 6, gb: 0 }, goals: 2, max: 7 });
+    expect(bumpTwo(two(), {}, 'gb')).toEqual({ score: { ga: 0, gb: 2 }, goals: 2, max: 7 });
+    expect(bumpTwo(two(), { ga: 6, gb: 2 }, 'gb')).toBeNull();
+    expect(bumpTwo(two(), { ga: 7, gb: 5 }, 'gb')).toBeNull();
+  });
+  it('rozhodující leg o 2 se stropem 10: +2 nejvýš do stropu', () => {
+    const last = two({ winBy2: true, cap: 10 });
+    expect(bumpTwo(last, { ga: 5, gb: 5 }, 'ga')).toEqual({ score: { ga: 7, gb: 5 }, goals: 2, max: 10 });
+    expect(bumpTwo(last, { ga: 9, gb: 8 }, 'ga')).toEqual({ score: { ga: 10, gb: 8 }, goals: 1, max: 10 });
+    expect(bumpTwo(last, { ga: 8, gb: 6 }, 'ga')).toBeNull(); // o 2 → dohráno
+  });
+  it('jiné zápasy +2 nemají', () => {
+    expect(twoPoints(two())).toBe(true);
+    expect(twoPoints(m())).toBe(false);
+    expect(bumpTwo(m(), { ga: 1, gb: 1 }, 'ga')).toBeNull();
+  });
+});
+
+describe('2ball: zápis čísla na notebooku – jen možné stavy (30. 11. 2026)', () => {
+  const two = (over: Partial<Match> = {}) => m({ block: 'sim', discipline: 'twoBall', bestOf: 3, legTo: 6, ...over });
+  it('nerozhodující leg: 7 jen proti nejvýš 5 (+2 z 5 na 7), nikdy 7 : 6 ani 7 : 7', () => {
+    expect(twoScoreOk(two(), { ga: 7, gb: 5 })).toBe(true);
+    expect(twoScoreOk(two(), { ga: 7, gb: 0 })).toBe(true);
+    expect(twoScoreOk(two(), { ga: 7 })).toBe(true);
+    expect(twoScoreOk(two(), { ga: 3, gb: 7 })).toBe(true);
+    expect(twoScoreOk(two(), { ga: 7, gb: 6 })).toBe(false);
+    expect(twoScoreOk(two(), { ga: 6, gb: 7 })).toBe(false);
+    expect(twoScoreOk(two(), { ga: 7, gb: 7 })).toBe(false);
+    expect(twoScoreOk(two(), { ga: 8, gb: 2 })).toBe(false);
+    expect(twoScoreOk(two(), { ga: 6, gb: 4 })).toBe(true);
+  });
+  it('rozhodující leg o 2 se stropem: dál podle stávajících pravidel (8 : 6, 10 : 9)', () => {
+    const last = two({ winBy2: true, cap: 10 });
+    expect(twoScoreOk(last, { ga: 8, gb: 6 })).toBe(true);
+    expect(twoScoreOk(last, { ga: 10, gb: 9 })).toBe(true);
+    expect(twoScoreOk(last, { ga: 7, gb: 6 })).toBe(true);
+  });
+  it('jiné zápasy beze změny', () => {
+    expect(twoScoreOk(m(), { ga: 6, gb: 5 })).toBe(true);
+  });
+});
+
+describe('strop ťuknutí pro databázi (30. 11. 2026)', () => {
+  it('2ball: i +1 posílá strop o bod výš, aby nesnížil 7 z +2 jiného telefonu; ostatní zápasy a ztráty beze změny', () => {
+    const two = m({ block: 'sim', discipline: 'twoBall', bestOf: 3, legTo: 6 });
+    expect(tapMax(two, 'ga')).toBe(7);
+    expect(tapMax({ ...two, winBy2: true, cap: 10 }, 'gb')).toBe(10);
+    expect(tapMax(two, 'la')).toBe(MAX_LOSSES);
+    expect(tapMax(m(), 'ga')).toBe(bumpLimit(m(), 'ga'));
+    // tlačítko +1 dál končí na konci legu (lokálně 6)
+    expect(bump(two, { ga: 5, gb: 3 }, 'ga', 1)).toEqual({ ga: 6, gb: 3 });
   });
 });

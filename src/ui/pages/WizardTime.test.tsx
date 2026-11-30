@@ -124,7 +124,7 @@ it('šablona v kroku Kdy, kde a disciplíny: předvybraná první, jiná změní
   expect(tab(/^Dlouhý/)).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('slider', { name: 'Délka tréninku' })).toHaveValue('180');
   expect(screen.getByText(/^Naplánováno .* z 3:00/)).toBeInTheDocument();
-  expect(screen.getByRole('checkbox', { name: 'Simulace ligového kola' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Simulace ligy – zkrácená' })).toBeChecked();
   expect(screen.getByRole('checkbox', { name: 'Přihrávky na pětce' })).not.toBeChecked();
   // úprava výběru = Vlastní výběr
   await user.click(screen.getByRole('checkbox', { name: 'Zeď' }));
@@ -164,7 +164,7 @@ describe('uložit nastavení disciplín jako šablonu (admin, 10. 11. 2026)', ()
     await screen.findByRole('heading', { name: 'Přítomní' });
     for (const n of ['Ada', 'Bára', 'Cyril', 'Dan']) await user.click(screen.getByRole('checkbox', { name: n }));
     await next(user);
-    await user.click(screen.getByRole('checkbox', { name: 'Simulace ligového kola' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Simulace ligy – zkrácená' }));
     await user.click(screen.getByRole('button', { name: 'Přidat kolo: Normální leg' }));
     expect(screen.getByRole('tab', { name: /^Vlastní výběr/ })).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('button', { name: 'Uložit jako šablonu' }));

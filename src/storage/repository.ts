@@ -1,6 +1,6 @@
 import type { CatalogData } from '../domain/catalog';
 import type { SoloSlot } from '../domain/solo';
-import type { LockedRound, MatchId, Player, PlayerId, Score, SimTeams, SoloKey, Training, PlayTime, GameEvent } from '../domain/types';
+import type { LockedRound, MatchId, Player, PlayerId, Score, SimTeams, SoloKey, Training, PlayTime, GameEvent, LeagueSetup, LeagueSide, Lineup, PenaltyShot } from '../domain/types';
 
 export interface AppData {
   players: Player[];
@@ -24,6 +24,10 @@ export interface Changes {
   scores: { trainingId: string; matchId: MatchId; score: Score }[];
   solo: { trainingId: string; playerId: PlayerId; key: SoloKey; value: number; attempts: number | null }[];
   playTimes: { trainingId: string; itemId: string; time: PlayTime }[];
+  /** Simulace ligy (migrace 34): nastavení, sestavy fází (klíč `fáze|strana`) a střely rozstřelu. */
+  league: { trainingId: string; setup: LeagueSetup }[];
+  lineups: { trainingId: string; key: string; lineup: Lineup }[];
+  shots: { trainingId: string; shot: PenaltyShot }[];
   /** Jen když se katalog změnil. */
   catalog?: CatalogData;
   deleted: {
@@ -32,6 +36,9 @@ export interface Changes {
     scores: { trainingId: string; matchId: MatchId }[];
     solo: { trainingId: string; playerId: PlayerId; key: SoloKey }[];
     playTimes: { trainingId: string; itemId: string }[];
+    league: string[];
+    lineups: { trainingId: string; key: string }[];
+    shots: { trainingId: string; leg: number; seq: number }[];
   };
 }
 
@@ -83,6 +90,12 @@ export interface RemoteHandlers {
   playTime(trainingId: string, itemId: string, p: PlayTime | null): void;
   /** Nová událost hry (průběh). */
   event(trainingId: string, e: GameEvent): void;
+  /** Nastavení ligy (null = smazáno). */
+  league(trainingId: string, s: LeagueSetup | null): void;
+  /** Sestava fáze, klíč `fáze|strana` (null = smazáno). */
+  lineup(trainingId: string, key: string, l: Lineup | null): void;
+  /** Střela rozstřelu; `deleted` = vrácená zpět. */
+  shot(trainingId: string, shot: PenaltyShot, deleted: boolean): void;
 }
 
 export interface Repository {
@@ -142,6 +155,18 @@ export interface Repository {
   lockRounds(trainingId: string, locked: LockedRound[], simTeams: SimTeams | null): Promise<void>;
   /** Smaže výsledky sólové části tréninku mimo `keep`. */
   replaceSolo(trainingId: string, keep: SoloSlot[]): Promise<void>;
+  /** Simulace ligy (migrace 34): založí ligu; první zápis vyhrává – vrací uloženou (první) ligu. */
+  setupLeague(trainingId: string, s: LeagueSetup): Promise<LeagueSetup>;
+  /** Změna týmů a kapitánů; po prvním potvrzení sestavy server odmítne. */
+  setLeagueTeams(trainingId: string, s: LeagueSetup): Promise<LeagueSetup>;
+  /** Los rozstřelu: kdo střílí první; platí první zapsaný. */
+  setPenaltyFirst(trainingId: string, side: LeagueSide): Promise<LeagueSetup>;
+  /** Sestava fáze (rozpracovaná, nebo s `confirm` potvrzená – ta je pak neměnná). Vrací uloženou. */
+  saveLineup(trainingId: string, phaseId: string, side: LeagueSide, l: Lineup, confirm: boolean): Promise<Lineup>;
+  /** Střela rozstřelu; jedinečné je místo (leg, seq) i `id`, opakování nic nezdvojí. Vrací uloženou střelu. */
+  tapPenalty(trainingId: string, shot: PenaltyShot): Promise<PenaltyShot>;
+  /** Zpět: smaže střelu, jen je-li poslední; jinak nic. */
+  undoPenalty(trainingId: string, shotId: string): Promise<void>;
   /** Katalog disciplín (jen admin); ukládá se celý. */
   saveCatalog(c: CatalogData): Promise<void>;
 }

@@ -2,19 +2,18 @@ import type { ExplanationItem } from './content';
 import { DISCIPLINES, discipline, placesOf, roundStep, type DisciplineDef, type Places } from './disciplines';
 import { explanation } from './explain';
 import { catalogRoundMin } from './ballTime';
-import { SIM_MIN_PLAYERS } from './plan';
+import { SIM_FULL_MIN_PLAYERS, SIM_MIN_PLAYERS } from './plan';
 import { soloMetric } from './solo';
+import { tipsOf, type TipLine } from './tips';
 import type { DisciplineId } from './types';
 
 /** Stránka Disciplíny: co se nabízí (vyřazené ne), v pořadí rozpisu. */
 export const offeredDisciplines = (): DisciplineDef[] => DISCIPLINES.filter((d) => !d.retired);
 
-/** Vysvětlivky disciplíny – stejné jako nápověda kola v rozpisu. */
-export function disciplineHelp(id: DisciplineId): ExplanationItem[] {
-  return [explanation(discipline(id).explain)];
-}
+/** Tahák disciplíny (27. 11. 2026) – stejný jako nápověda kola v Moje hry a v rozpisu. */
+export const disciplineTips = (id: DisciplineId): TipLine[] => tipsOf(id) ?? [];
 
-/** Obecná pravidla všech zápasových kol (v rozpisu sbalená pod nápovědou kola). */
+/** Obecná pravidla všech zápasových kol – jen na stránce Disciplíny (u kola od 27. 11. 2026 nejsou). */
 export const MATCH_GENERAL_HELP: ExplanationItem[] = [explanation('Každý gól se počítá'), explanation('Role rozhodčího')];
 
 /**
@@ -52,7 +51,9 @@ export function disciplineFacts(id: DisciplineId): string[] {
   if (d.paired) out.push('2 kola, strany si prohodí role');
   if (d.needsPartner) out.push('s bránícím soupeřem');
   if (d.singlesOnly) out.push('jen singly');
-  if (d.kind === 'sim') out.push(`od ${SIM_MIN_PLAYERS} hráčů`);
-  out.push(`hraje se: ${placesText(placesOf(d))}`);
+  if (d.leagueOnly) out.push('hraje se jen v simulaci ligy');
+  else if (d.kind === 'sim') out.push(`od ${d.id === 'simFull' ? SIM_FULL_MIN_PLAYERS : SIM_MIN_PLAYERS} hráčů`);
+  const places = placesText(placesOf(d));
+  if (places) out.push(`hraje se: ${places}`);
   return out;
 }

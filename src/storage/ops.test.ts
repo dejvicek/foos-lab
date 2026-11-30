@@ -1,4 +1,4 @@
-import { mergeHead, opKey, runOp, type Op } from './ops';
+import { configOf, mergeHead, opKey, pendingKey, runOp, type Op } from './ops';
 import { memoryRepository } from './memoryRepository';
 import type { Training } from '../domain/types';
 
@@ -79,5 +79,43 @@ describe('setAvatar – fotka hráče', () => {
 
   it('patří k hráčům (ozvěna soupisky nepřepíše čekající fotku)', () => {
     expect(opKey({ kind: 'setAvatar', playerId: 'p1', image: null })).toBe('players');
+  });
+});
+
+describe('simulace ligy (migrace 34)', () => {
+  const setup = { length: 'short' as const, home: ['a', 'b'], guest: ['d'], homeCaptain: 'a', guestCaptain: 'd', at: 1 };
+  const t = { id: 't1', date: '2026-11-30', startTime: '18:00', soloResults: {}, simSplit: 'order', simTeams: null, format: 'custom', durationMin: 120, plan: {}, lockedRounds: [], mode: 'team', tables: 2, attendees: ['a', 'b', 'd'], scores: {} } as unknown as Training;
+  const shot = { id: 's1', leg: 1, seq: 1, shooter: 'a', keeper: 'd', goal: true, at: 5 };
+
+  it('opKey: liga, sestava a střely mají každá svůj klíč; střely se nespojují', () => {
+    expect(opKey({ kind: 'setupLeague', trainingId: 't1', setup })).toBe(pendingKey.league('t1'));
+    expect(opKey({ kind: 'setPenaltyFirst', trainingId: 't1', side: 'home' })).toBe(pendingKey.league('t1'));
+    expect(opKey({ kind: 'saveLineup', trainingId: 't1', phaseId: '1-2', side: 'home', lineup: {}, confirm: false })).toBe(pendingKey.lineup('t1', '1-2|home'));
+    const tap: Op = { kind: 'tapPenalty', trainingId: 't1', shot };
+    expect(opKey(tap)).toBe(pendingKey.shots('t1'));
+    expect(opKey({ kind: 'undoPenalty', trainingId: 't1', shotId: 's1' })).toBe(pendingKey.shots('t1'));
+    expect(mergeHead([tap, { ...tap, shot: { ...shot, id: 's2', seq: 2 } }]).count).toBe(1);
+  });
+
+  it('configOf liga, sestavy a střely do saveTraining nepošle', () => {
+    const c = configOf({ ...t, league: setup, lineups: { 'pen|home': {} }, penaltyShots: [shot] });
+    expect(c).not.toHaveProperty('league');
+    expect(c).not.toHaveProperty('lineups');
+    expect(c).not.toHaveProperty('penaltyShots');
+  });
+
+  it('runOp: výsledky druhů zápisu; tapPenalty zopakovaný se stejným id nic nezdvojí', async () => {
+    const repo = memoryRepository({ players: [], trainings: [t] });
+    expect(await runOp(repo, { kind: 'setupLeague', trainingId: 't1', setup })).toMatchObject({ kind: 'league', setup: { homeCaptain: 'a' } });
+    expect(await runOp(repo, { kind: 'setLeagueTeams', trainingId: 't1', setup: { ...setup, homeCaptain: 'b' } })).toMatchObject({ kind: 'league', setup: { homeCaptain: 'b' } });
+    expect(await runOp(repo, { kind: 'setPenaltyFirst', trainingId: 't1', side: 'home' })).toMatchObject({ kind: 'league', setup: { penaltyFirst: 'home' } });
+    expect(await runOp(repo, { kind: 'saveLineup', trainingId: 't1', phaseId: 'pen', side: 'home', lineup: { order: ['a'] }, confirm: true })).toMatchObject({ kind: 'lineup', key: 'pen|home' });
+    await runOp(repo, { kind: 'saveLineup', trainingId: 't1', phaseId: 'pen', side: 'guest', lineup: { order: ['d'] }, confirm: true });
+    const tap: Op = { kind: 'tapPenalty', trainingId: 't1', shot };
+    expect(await runOp(repo, tap)).toMatchObject({ kind: 'shot', shot: { id: 's1' } });
+    await runOp(repo, tap);
+    expect(repo.snapshot().trainings[0].penaltyShots).toHaveLength(1);
+    await runOp(repo, { kind: 'undoPenalty', trainingId: 't1', shotId: 's1' });
+    expect(repo.snapshot().trainings[0].penaltyShots).toBeUndefined();
   });
 });

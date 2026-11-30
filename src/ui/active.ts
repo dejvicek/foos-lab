@@ -1,6 +1,8 @@
 import { readyKeyOf, TRAINING_ITEM, type ItemState, type QueueEntry } from '../domain/queue';
 import { isClub } from '../domain/practice';
-import { canBuildSchedule } from '../domain/schedule';
+import { buildSchedule, canBuildSchedule } from '../domain/schedule';
+import { leaguePending, trainingDone } from '../domain/finished';
+import { lineupTurn, type Viewer } from '../domain/my';
 import type { PlayerId, Training } from '../domain/types';
 import { trainingQueue } from './queue';
 
@@ -17,6 +19,8 @@ export interface Active {
   myTurn: boolean;
   /** Mám utkání na řadě nebo ho hraju (appka se otevře na Moje hry). */
   myGame: boolean;
+  /** Kapitán (nebo organizátor / admin, který hraje) má teď zapsat volbu, sestavu nebo pořadí na penalty (tečka u Moje hry). */
+  myWrite: boolean;
 }
 
 /** Kdy trénink začal: zahájení organizátorem, u staršího první zahájené utkání. */
@@ -38,15 +42,15 @@ export function runningTraining(trainings: Training[], now: number): Training | 
     .filter((x): x is { t: Training; s: number } => x.s !== null && now - x.s < MAX_AGE_MS)
     .sort((a, b) => b.s - a.s);
   for (const { t } of candidates) {
-    const { queue, states } = trainingQueue(t, now);
-    const items = queue.filter((e) => e.kind === 'item');
-    if (!items.every((e) => states.get(e.id)?.state === 'done')) return t;
+    const s = buildSchedule(t);
+    const { queue, states } = trainingQueue(t, now, s);
+    if (!trainingDone(t, s, queue, states)) return t;
   }
   return null;
 }
 
 /** Běžící trénink, na kterém hráč hraje nebo který organizuje (založil); z více ten naposledy zahájený. */
-export function activeFor(trainings: Training[], playerId: PlayerId | null, now: number): Active | null {
+export function activeFor(trainings: Training[], playerId: PlayerId | null, now: number, viewer: Viewer = { playerId, isAdmin: false }): Active | null {
   if (!playerId) return null;
   const candidates = trainings
     .filter((t) => isClub(t) && (t.attendees.includes(playerId) || t.createdBy === playerId) && canBuildSchedule(t))
@@ -54,9 +58,10 @@ export function activeFor(trainings: Training[], playerId: PlayerId | null, now:
     .filter((x): x is { t: Training; s: number } => x.s !== null && now - x.s < MAX_AGE_MS)
     .sort((a, b) => b.s - a.s);
   for (const { t } of candidates) {
-    const { queue, states } = trainingQueue(t, now);
+    const s = buildSchedule(t);
+    const { queue, states } = trainingQueue(t, now, s);
     const items = queue.filter((e): e is Extract<QueueEntry, { kind: 'item' }> => e.kind === 'item');
-    if (items.every((e) => states.get(e.id)?.state === 'done')) continue; // dohráno
+    if (trainingDone(t, s, queue, states)) continue; // dohráno
     const myItems = items.filter((e) => e.players.includes(playerId));
     const mine = myItems.map((e) => states.get(e.id)!);
     return {
@@ -70,6 +75,7 @@ export function activeFor(trainings: Training[], playerId: PlayerId | null, now:
         return s.state === 'ready' && s.ready?.[readyKeyOf(e, playerId)] === undefined;
       }),
       myGame: mine.some((s) => s.state === 'ready' || s.state === 'playing'),
+      myWrite: lineupTurn(viewer, t, s) !== null,
     };
   }
   return null;
@@ -87,8 +93,11 @@ export function myFinishedToday(trainings: Training[], playerId: PlayerId | null
     .filter((t) => isClub(t) && t.date === today && t.attendees.includes(playerId) && canBuildSchedule(t) && t.playTimes?.[TRAINING_ITEM]?.startedAt !== undefined)
     .sort((a, b) => (a.startTime < b.startTime ? 1 : -1));
   for (const t of mine) {
-    const { queue, states } = trainingQueue(t, now);
+    const s = buildSchedule(t);
+    const { queue, states } = trainingQueue(t, now, s);
     const items = queue.filter((e): e is Extract<QueueEntry, { kind: 'item' }> => e.kind === 'item' && e.players.includes(playerId));
+    // Simulace ligy čeká na zápis nebo penalty: jestli ještě hraju, se teprve rozhodne (30. 11. 2026).
+    if (!trainingDone(t, s, queue, states) && leaguePending(t, s, queue)) continue;
     if (items.length && items.every((e) => states.get(e.id)?.state === 'done')) return t;
   }
   return null;

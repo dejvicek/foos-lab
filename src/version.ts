@@ -15,4 +15,6 @@
 //   utkání zahajovala sama a připravenost by neviděla.
 // 7 (18. 11. 2026): Daň za ztrátu vždy s rozhodčím (méně stolů v kole Daně), ztráty jen v Dani – starší
 //   verze by počítala jiný rozpis a ztráty nabízela i jinde.
-export const COMPAT = 7;
+// 8 (30. 11. 2026): simulace ligy (migrace 34, sim_league / sim_lineups / penalty_shots) – starší verze by
+//   simulaci ligy ukazovala jako starou simulaci ve vlnách a zápis kapitánů by neznala.
+export const COMPAT = 8;

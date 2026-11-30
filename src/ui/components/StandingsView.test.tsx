@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { TrainingSummary } from './StandingsView';
 import { buildSchedule } from '../../domain/schedule';
 import { matchState } from '../../domain/matchFormat';
-import type { Score, Training } from '../../domain/types';
+import type { Lineup, Score, Training } from '../../domain/types';
+import { leagueTeams, lineupKey } from '../../domain/league';
 import { H } from '../../test/fixtures';
 
 const custom = (plan: Training['plan']): Training => ({
@@ -11,6 +12,10 @@ const custom = (plan: Training['plan']): Training => ({
   simSplit: 'order', simTeams: null, format: 'custom', durationMin: 120, plan, lockedRounds: [],
 });
 const names = Object.fromEntries(H(8).map((p) => [p, p]));
+/** styles.css jako text – Vitest vrací importované CSS prázdné (i s ?raw). */
+type Node = { getBuiltinModule(m: 'node:fs'): { readFileSync(p: string, enc: 'utf8'): string }; cwd(): string };
+const proc = (globalThis as unknown as { process: Node }).process;
+const css = proc.getBuiltinModule('node:fs').readFileSync(`${proc.cwd()}/src/ui/styles.css`, 'utf8');
 
 describe('Souhrn tréninku nahoře (19. 11. 2026)', () => {
   it('bez nadpisu; přepínač Pořadí / Simulace, když trénink simulaci má; Simulace = stav týmů a výhry hráčů', async () => {
@@ -100,5 +105,109 @@ describe('barva rozdílu v Pořadí (19. 11. 2026)', () => {
     const delay = screen.getByRole('table', { name: 'Zdržovači' });
     expect(delay.querySelectorAll('.me-name')).toHaveLength(1);
     expect(delay.querySelector('.me-name')).toHaveTextContent('H1');
+  });
+});
+
+describe('Souhrn → Simulace ligy (30. 11. 2026): ligový zápis', () => {
+  const SURNAMES = ['Hanžlík', 'Vocetka', 'Lavička', 'Bui', 'Vršecký', 'Vávra', 'Kysela', 'Kníže', 'Smutný', 'Skalický'];
+  const { first, second } = leagueTeams(H(10));
+  const lnames = Object.fromEntries([...first, ...second].map((p, i) => [p, SURNAMES[i]]));
+  const conf = (l: Lineup): Lineup => ({ ...l, confirmedAt: 1, by: 'x' });
+  const league = (over: Partial<Training> = {}): Training => ({
+    ...custom({ simShort: 1 }),
+    attendees: H(10),
+    tables: 2,
+    durationMin: 40,
+    league: { length: 'short', home: first, guest: second, homeCaptain: first[0], guestCaptain: second[0], at: 1 },
+    lineups: {
+      [lineupKey('1-2', 'guest')]: conf({ keys: second.slice(0, 4) }),
+      [lineupKey('1-2', 'home')]: conf({ keys: first.slice(0, 4) }),
+      [lineupKey('3-4', 'home')]: { choice: 'goalieWar' },
+    },
+    ...over,
+  });
+  const show = async (t: Training) => {
+    const s = buildSchedule(t);
+    render(<TrainingSummary schedule={s} training={t} scores={t.scores} attendees={t.attendees} names={lnames} delays={[]} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Simulace' }));
+    return s;
+  };
+
+  it('kapitáni v záhlaví, tým po kapitánovi, klíče malým písmem, stav fáze „Píšou hosté“, řádek Penalty „Jen při remíze“', async () => {
+    const base = league();
+    const m1 = buildSchedule(base).matches.find((m) => m.round === 1)!;
+    const t = { ...base, scores: { [m1.id]: { ga: 6, gb: 4 }, [`${m1.id}#2`]: { ga: 6, gb: 3 } } };
+    await show(t);
+    const box = screen.getByRole('region', { name: 'Zápis o utkání' });
+    expect(within(box).getByText('Domácí · kapitán Hanžlík')).toBeInTheDocument();
+    expect(within(box).getByText('Hosté · kapitán Vávra')).toBeInTheDocument();
+    expect(within(box).getByText('Tým Hanžlík')).toBeInTheDocument();
+    expect(within(box).getByText('Tým Vávra')).toBeInTheDocument();
+    expect(within(box).getByText('1 : 0')).toBeInTheDocument();
+    expect(within(box).getByText('odehráno 1 z 4')).toBeInTheDocument();
+    const table = within(box).getByRole('table', { name: 'Zápis o utkání' });
+    const rowOf = (no: string) => within(table).getAllByRole('row').find((r) => r.querySelector('.lg-no b')?.textContent === no)!;
+    const r1 = rowOf('1');
+    expect(r1.querySelector('.home sub')).toHaveTextContent('A,B');
+    expect(r1.querySelector('.guest sub')).toHaveTextContent('1,2');
+    expect(r1.querySelector('.home')).toHaveTextContent('Hanžlík, Vocetka');
+    expect(r1).toHaveTextContent('2:0');
+    expect(within(r1).getByText('Odehráno')).toBeInTheDocument();
+    expect(within(rowOf('2')).getByText('Hraje se')).toBeInTheDocument();
+    expect(within(rowOf('3')).getByText('Píšou hosté')).toBeInTheDocument();
+    expect(rowOf('3')).toHaveTextContent('Singl');
+    expect(rowOf('4')).toHaveTextContent('Goalie War');
+    expect(within(table).getByText(/Fáze 3 \+ 4/)).toHaveTextContent('domácí zvolili Goalie War');
+    const pen = rowOf('5');
+    expect(pen).toHaveTextContent('Penalty');
+    expect(within(pen).getByText('Jen při remíze')).toBeInTheDocument();
+    expect(within(table).getAllByRole('row').at(-1)).toHaveTextContent('Celkově1:0');
+  });
+
+  it('nepotvrzené pořadí na penalty se v zápisu nezobrazí (naslepo)', async () => {
+    const base = league({
+      lineups: {
+        ...league().lineups,
+        [lineupKey('3-4', 'guest')]: conf({ picks: { 3: [second[1]], 4: [second[2]] } }),
+        [lineupKey('3-4', 'home')]: conf({ choice: 'goalieWar', picks: { 3: [first[1]], 4: [first[2]] } }),
+      },
+    });
+    const ms = buildSchedule(base).matches;
+    // 2 : 2 – domácí vyhrají zápasy 1 a 3, hosté 2 a 4
+    const scores: Record<string, Score> = {};
+    for (const m of ms) {
+      const homeWins = m.round === 1 || m.round === 3;
+      for (let n = 1; !matchState(m, scores).over && n < 6; n++) scores[n === 1 ? m.id : `${m.id}#${n}`] = homeWins ? { ga: 6, gb: 1 } : { ga: 1, gb: 6 };
+    }
+    const t = { ...base, scores, lineups: { ...base.lineups, [lineupKey('pen', 'home')]: conf({ order: first.slice(0, 4) }) } };
+    await show(t);
+    const box = screen.getByRole('region', { name: 'Zápis o utkání' });
+    expect(within(box).getByText('remíza 2 : 2 · rozhodnou penalty')).toBeInTheDocument();
+    const pen = within(box).getAllByRole('row').find((r) => r.querySelector('.lg-no b')?.textContent === '5')!;
+    expect(pen).not.toHaveTextContent('Hanžlík');
+    expect(within(pen).getByText('Hraje se')).toBeInTheDocument();
+  });
+
+  it('starší trénink se simulací ve vlnách ukazuje dnešní zápis beze změny', async () => {
+    const t = custom({ normal: 1, sim: 1 });
+    const s = buildSchedule(t);
+    const sim = s.matches.find((m) => m.block === 'sim')!;
+    const scores: Record<string, Score> = { [sim.id]: { ga: 6, gb: 1 } };
+    render(<TrainingSummary schedule={s} training={{ ...t, scores }} scores={scores} attendees={t.attendees} names={names} delays={[]} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Simulace' }));
+    const table = screen.getByRole('table', { name: 'Simulace' });
+    expect(within(table).getByText('1. vlna')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Zápis o utkání' })).toBeNull();
+    expect(screen.getByText('Tým A')).toBeInTheDocument();
+    expect(within(table).getByText('hraje se')).toHaveClass('sim-live');
+  });
+
+  it('štítek „hraje se“ se na telefonu (380 px) neořízne: v úzkém sloupci Body se zalomí', () => {
+    // jsdom neumí rozvržení – pravidlo pro telefon musí štítku dovolit zalomení a nesmí ho ořezat.
+    const phone = css.slice(css.indexOf('/* Telefon: domácí a hosté pod sebou'));
+    const rule = phone.slice(0, phone.indexOf('}', phone.indexOf('.sim-live')) + 1);
+    expect(rule).toMatch(/\.sim-live\s*\{[^}]*white-space:\s*normal/);
+    // ligový zápis: tabulka se na telefonu posouvá ve vlastním kontejneru, štítky stavu se nezalamují ani neořezávají
+    expect(css).toMatch(/\.lg-sheet table\s*\{[^}]*min-width:/);
   });
 });

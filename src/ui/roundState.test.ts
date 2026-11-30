@@ -75,12 +75,15 @@ describe('stav kol v rozpisu (odehrané / hraje se / bude se hrát)', () => {
     expect(liveText(st, at(20), false)).toBe('na řadě');
   });
 
-  it('pauza: běží → hraje se, skončila → odehraná, čeká na organizátora → přijde', () => {
+  it('pauza: dokud se dohrává kolo před ní → přijde; pak začne sama → hraje se; po délce / Spustit další kolo → odehraná (27. 11. 2026)', () => {
     const pauseRow = rows.find((x) => x.row.label === 'Pauza')!;
+    const [first, ...rest] = ids(0);
+    const half = { [TRAINING_ITEM]: { startedAt: at(0) }, [first]: { startedAt: at(0), endedAt: at(6) }, ...Object.fromEntries(rest.map((id) => [id, { startedAt: at(0) }])) };
+    expect(run(half, at(7))!.get(rowKey(pauseRow.ref))!.state).toBe('upcoming');
     const base = { [TRAINING_ITEM]: { startedAt: at(0) }, ...done(0, 0, 8) };
-    expect(run(base, at(9))!.get(rowKey(pauseRow.ref))!.state).toBe('upcoming');
-    expect(run({ ...base, [pauseId(0)]: { startedAt: at(8) } }, at(9))!.get(rowKey(pauseRow.ref))).toMatchObject({ state: 'playing', since: at(8) });
-    expect(run({ ...base, [pauseId(0)]: { startedAt: at(8), endedAt: at(9) } }, at(10))!.get(rowKey(pauseRow.ref))!.state).toBe('done');
+    expect(run(base, at(9))!.get(rowKey(pauseRow.ref))).toMatchObject({ state: 'playing', since: at(8) });
+    expect(run(base, at(19))!.get(rowKey(pauseRow.ref))!.state).toBe('done');
+    expect(run({ ...base, [pauseId(0)]: { endedAt: at(9) } }, at(10))!.get(rowKey(pauseRow.ref))!.state).toBe('done');
   });
 
   it('výchozí rozbalené kolo je první hrané', () => {

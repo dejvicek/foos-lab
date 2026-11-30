@@ -1,4 +1,4 @@
-import type { Training } from '../domain/types';
+import type { LeagueSetup, Lineup, PenaltyShot, Training } from '../domain/types';
 import { setAttempts, setSolo } from '../domain/training';
 import type { AppData, Changes } from '../storage/repository';
 
@@ -17,6 +17,58 @@ function withTimes(t: Training, times: Training['playTimes']): Training {
   return times && Object.keys(times).length ? { ...rest, playTimes: times } : rest;
 }
 
+/** Simulace ligy (migrace 34): liga, sestava a střela se v tréninku mění po jednom řádku. */
+export const withLeague = (t: Training, setup: LeagueSetup | null): Training => {
+  const { league: _, ...rest } = t;
+  return setup ? { ...rest, league: setup } : rest;
+};
+export function withLineup(t: Training, key: string, l: Lineup | null): Training {
+  const { [key]: _, ...others } = t.lineups ?? {};
+  const lineups = l ? { ...others, [key]: l } : others;
+  const { lineups: __, ...rest } = t;
+  return Object.keys(lineups).length ? { ...rest, lineups } : rest;
+}
+/** Střela se vloží na své místo (leg, seq); místo je jedinečné, ozvěna vlastní střely je totožná. */
+export function withShot(t: Training, shot: PenaltyShot): Training {
+  const shots = [...(t.penaltyShots ?? []).filter((x) => !(x.leg === shot.leg && x.seq === shot.seq)), shot].sort((a, b) => a.leg - b.leg || a.seq - b.seq);
+  return { ...t, penaltyShots: shots };
+}
+/** Střela na místě (leg, seq) zmizí (Zpět). */
+export function removeShot(t: Training, leg: number, seq: number): Training {
+  const shots = (t.penaltyShots ?? []).filter((x) => !(x.leg === leg && x.seq === seq));
+  const { penaltyShots: _, ...rest } = t;
+  return shots.length ? { ...rest, penaltyShots: shots } : rest;
+}
+const sansLeague = (r: Training): Partial<Training> => {
+  const { league: _a, lineups: _b, penaltyShots: _c, ...rest } = r;
+  return rest;
+};
+
+/** Liga, sestavy a střely při úplném dorovnání: server, kromě míst s vlastním čekajícím zápisem (jako časy utkání). */
+function mergeLeague(l: Training, r: Training, t: Training, busy: (key: string) => boolean): Training {
+  let out = withLeague(sansLeague(t) as Training, busy(pendingKey.league(r.id)) ? (l.league ?? null) : (r.league ?? null));
+  out = { ...out };
+  delete out.lineups;
+  delete out.penaltyShots;
+  for (const key of new Set([...Object.keys(l.lineups ?? {}), ...Object.keys(r.lineups ?? {})])) {
+    const v = busy(pendingKey.lineup(r.id, key)) ? l.lineups?.[key] : r.lineups?.[key];
+    if (v) out = withLineup(out, key, v);
+  }
+  // Střely: vzdálené + vlastní ještě neodeslané (čeká-li zápis střel).
+  for (const sh of r.penaltyShots ?? []) out = withShot(out, sh);
+  if (busy(pendingKey.shots(r.id)))
+    for (const sh of l.penaltyShots ?? []) if (!(r.penaltyShots ?? []).some((x) => x.leg === sh.leg && x.seq === sh.seq)) out = withShot(out, sh);
+  return out;
+}
+
+/** Ozvěna konfigurace tréninku liga, sestavy ani střely nenese – zůstanou, jaké jsou. */
+const keepLeague = (from: Training, to: Training): Training => ({
+  ...to,
+  ...(from.league ? { league: from.league } : {}),
+  ...(from.lineups ? { lineups: from.lineups } : {}),
+  ...(from.penaltyShots ? { penaltyShots: from.penaltyShots } : {}),
+});
+
 /** Zamčená kola se jen prodlužují: delší seznam vyhrává, týmy simulace jednou zamčené zůstanou. */
 function keepLocks(local: Training, remote: Training): Pick<Training, 'lockedRounds' | 'simTeams'> {
   return {
@@ -30,7 +82,7 @@ function keepLocks(local: Training, remote: Training): Pick<Training, 'lockedRou
  * vlastní změna konfigurace, ponechá se lokální a převezme se jen delší zamčení kol.
  */
 export function mergeTrainingEcho(local: Training, remote: Training, busy: boolean): Training {
-  if (!busy) return withEvents({ ...withTimes(remote, local.playTimes), scores: local.scores, soloResults: local.soloResults }, local.events);
+  if (!busy) return withEvents(keepLeague(local, { ...withTimes(remote, local.playTimes), scores: local.scores, soloResults: local.soloResults }), local.events);
   return { ...local, ...keepLocks(local, remote) };
 }
 
@@ -71,7 +123,7 @@ export function mergeRemote(local: AppData, remote: AppData, busy: (key: string)
       }
     // Události se jen přidávají: sjednotit podle ID (server + ještě neodeslané lokální).
     const events = [...(r.events ?? []), ...(l.events ?? []).filter((e) => !r.events?.some((x) => x.id === e.id))];
-    return withEvents(withTimes({ ...base, scores, soloResults }, times), events);
+    return withEvents(withTimes(mergeLeague(l, r, { ...base, scores, soloResults }, busy), times), events);
   });
   const remoteIds = new Set(remote.trainings.map((t) => t.id));
   const unsaved = local.trainings.filter((t) => !remoteIds.has(t.id) && busy(pendingKey.training(t.id)));
@@ -139,6 +191,16 @@ export function applyChanges(local: AppData, c: Changes, busy: (key: string) => 
         return withTimes(t, times);
       });
   for (const r of c.playTimes) if (!busy(pendingKey.time(r.trainingId, r.itemId))) edit(r.trainingId, (t) => withTimes(t, { ...t.playTimes, [r.itemId]: r.time }));
+
+  // Simulace ligy.
+  for (const d of c.deleted.league) if (!busy(pendingKey.league(d))) edit(d, (t) => withLeague(t, null));
+  for (const r of c.league) if (!busy(pendingKey.league(r.trainingId))) edit(r.trainingId, (t) => withLeague(t, r.setup));
+  for (const d of c.deleted.lineups) if (!busy(pendingKey.lineup(d.trainingId, d.key))) edit(d.trainingId, (t) => withLineup(t, d.key, null));
+  for (const r of c.lineups) if (!busy(pendingKey.lineup(r.trainingId, r.key))) edit(r.trainingId, (t) => withLineup(t, r.key, r.lineup));
+  // Střely jen přibývají (místo je jedinečné, vlastní ozvěna je totožná) – příchozí se berou vždy, i když čeká
+  // vlastní zápis; mazání (Zpět) jen bez čekajícího zápisu střel.
+  for (const d of c.deleted.shots) if (!busy(pendingKey.shots(d.trainingId))) edit(d.trainingId, (t) => removeShot(t, d.leg, d.seq));
+  for (const r of c.shots) edit(r.trainingId, (t) => withShot(t, r.shot));
 
   const trainings = order.map((id) => byId.get(id)!);
   const same = trainings.length === local.trainings.length && trainings.every((t, i) => t === local.trainings[i]);

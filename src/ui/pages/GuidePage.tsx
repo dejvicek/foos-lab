@@ -102,7 +102,11 @@ export function GuidePage({ signedIn, onBack }: { signedIn: boolean; onBack(): v
               </Li>
               <Li i="–">
                 Když v kole nehraješ, je v kartě „Volno“. Po dohraném utkání je nad ním karta <b>Další kolo</b> (stůl, soupeři, nápověda pod otazníkem):
-                buď „Na řadě“ s odkazem Otevřít, nebo na co se čeká – „Čeká se na stůl“, „Čeká se na soupeře (jména)“, nebo pauza s odpočtem.
+                buď „Na řadě · stůl N“ se zlatým tlačítkem <b>Otevřít ›</b> (ťuknout jde i kamkoli na kartu), nebo na co se čeká – „Čeká se na stůl“, „Čeká se na soupeře (jména)“.
+              </Li>
+              <Li i="❚❚">
+                <b>Pauza</b> začne sama, jakmile se dohrají všechna utkání před ní. Pod hlavičkou appky je pak na každé stránce lišta s odpočtem
+                („Pauza do 19:42“); poslední minutu zezlátne. Karta Další kolo mezitím ukazuje „Po pauze“ a na časové ose je pauza vyšší dílek.
               </Li>
               <Li i="★">
                 Po tvém posledním kole ukáže karta <b>Tvůj trénink</b> dnešní místo, rozdíl skóre, legy, cvičení a posun v žebříčku.
@@ -220,7 +224,7 @@ export function GuidePage({ signedIn, onBack }: { signedIn: boolean; onBack(): v
                 hry. Na telefonu má každé kolo dlaždici se všemi stoly; velké číslo vlevo je číslo stolu. <b>Zlatě</b> je jen to, co se týká tebe, a úspěchy: vítězné skóre, vyhrané legy a tlačítko grafu s průběhem hry.
               </Li>
               <Li i="Σ">
-                <b>Souhrn tréninku</b> řadí hráče jen podle tohoto tréninku: rozdíl skóre (G±), pak vyhrané legy (L+), góly (G+) a výhry v simulaci. L− jsou
+                <b>Souhrn tréninku</b> řadí hráče jen podle tohoto tréninku: rozdíl skóre (G±), pak vyhrané legy (L+), góly (G+) a výhry v simulaci. Počítají se všechny legy včetně simulace. L− jsou
                 prohrané legy; od +10 je rozdíl zeleně.
               </Li>
             </ul>

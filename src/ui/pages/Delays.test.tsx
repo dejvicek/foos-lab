@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { memoryRepository } from '../../storage/memoryRepository';
 import { buildSchedule } from '../../domain/schedule';
-import { queueOf } from '../../domain/queue';
+import { queueOf, runQueue, type QueueEntry } from '../../domain/queue';
 import type { Player, Training } from '../../domain/types';
 import { memoryAuth } from '../../storage/auth';
 
@@ -271,7 +271,9 @@ describe('Můj stůl: zahájení a konec ťukáním', () => {
     const helpBox = within(mine.querySelector('.my-card') as HTMLElement).getByRole('region', { name: 'Nápověda' });
     expect(helpBox).toHaveTextContent('Leg do 6 bez dalších pravidel.');
     expect(within(helpBox).queryByRole('heading', { name: 'Normální leg' })).toBeNull(); // název je v hlavičce karty
-    expect(within(helpBox).getByRole('heading', { name: 'Role rozhodčího' })).toBeInTheDocument();
+    // tahák (27. 11. 2026): bez obecných pravidel
+    expect(within(helpBox).getByRole('list', { name: 'Tahák' })).toBeInTheDocument();
+    expect(within(helpBox).queryByRole('heading', { name: 'Role rozhodčího' })).toBeNull();
     await user.click(q);
     expect(within(mine).queryByRole('region', { name: 'Nápověda' })).toBeNull();
     await user.click(within(mine).getByRole('button', { name: 'Připraven' }));
@@ -303,8 +305,9 @@ describe('Můj stůl: zahájení a konec ťukáním', () => {
     const bar = mine.querySelector('.next-bar.ready') as HTMLElement;
     expect(bar).toHaveTextContent('Na řadě');
     const open = within(bar).getByRole('button', { name: /^Otevřít 2\. kolo: Normální leg/ });
-    expect(open).toHaveTextContent(/^Otevřít$/);
-    expect(open).toHaveClass('link');
+    expect(open).toHaveTextContent(/^Otevřít ›$/);
+    expect(open).toHaveClass('c-go');
+    expect(within(bar).getByRole('status')).toHaveTextContent(/● Na řadě · stůl \d/);
     // nápověda dalšího kola: otazník v hlavičce karty
     await user.click(within(bar).getByRole('button', { name: /nápověd/i }));
     expect(within(bar).getByRole('region', { name: 'Nápověda: Další kolo' })).toBeInTheDocument();
@@ -316,7 +319,8 @@ describe('Můj stůl: zahájení a konec ťukáním', () => {
     await user.click(within(card()).getByRole('button', { name: 'Opravit' }));
     expect(within(mine).getByRole('button', { name: /^Gól vlevo/ })).toBeInTheDocument();
     expect(within(mine).getByRole('button', { name: /^Otevřít 2\. kolo/ })).toBeInTheDocument();
-    await user.click(within(mine).getByRole('button', { name: /^Otevřít 2\. kolo/ }));
+    // ťuknutí kamkoli na kartu Další kolo ji otevře stejně jako tlačítko (27. 11. 2026)
+    await user.click(within(bar).getByText('Další kolo'));
     expect(within(mine).getByRole('group', { name: /^Kolo 2 z 3,/ })).toBeInTheDocument();
     expect(within(mine).getByRole('button', { name: 'Připraven' })).toBeInTheDocument();
     expect(mine.querySelector('.next-bar')).toBeNull();
@@ -329,48 +333,65 @@ describe('Můj stůl: zahájení a konec ťukáním', () => {
 });
 
 describe('pauza v Trénink tabu', () => {
-  const paused: Training = {
+  // Kolo 1 se ještě hraje: pauza čeká, až se dohraje (pak začne sama, 27. 11. 2026).
+  const before: Training = {
     ...t,
     breaks: [{ after: 1, min: 10 }],
-    playTimes: { training: { startedAt: at(18, 0) }, [ids[0]]: { startedAt: at(18, 0), endedAt: at(18, 2) } },
+    playTimes: { training: { startedAt: at(18, 0) }, [ids[0]]: { startedAt: at(18, 0) } },
   };
 
-  it('Zahájit pauzu / Spustit další kolo jsou v řádku pauzy, ne v liště nahoře', async () => {
+  it('organizátor smí pauzu zahájit hned nebo přeskočit; zahájená pauza se nehýbe', async () => {
     window.location.hash = '#/trainings/t1';
-    const repo = memoryRepository({ players, trainings: [{ ...paused, createdBy: 'id1' }] });
+    const repo = memoryRepository({ players, trainings: [{ ...before, createdBy: 'id1' }] });
     render(<App repo={repo} auth={organizer()} />);
     const user = userEvent.setup();
     await screen.findByRole('table', { name: 'Rozpis tréninku' });
-    expect(screen.queryByRole('status')).toBeNull();
-    const start = screen.getByRole('button', { name: 'Zahájit pauzu' });
+    const start = screen.getByRole('button', { name: 'Zahájit pauzu hned' });
     const row = start.closest('tr')!;
     expect(row).toHaveClass('break-row');
     expect(within(row).getByRole('button', { name: 'Spustit další kolo' })).toBeInTheDocument();
     expect(within(row).getByRole('button', { name: 'Odebrat pauzu' })).toBeInTheDocument();
     await user.click(start);
     const running = screen.getByRole('button', { name: 'Spustit další kolo hned' }).closest('tr')!;
-    expect(running).toHaveTextContent('zbývá 10:00');
+    // odpočet je v liště pauzy pod hlavičkou, v řádku jen ovládání (varianta C, 27. 11. 2026)
+    expect(screen.getByRole('timer')).toHaveTextContent('10:00');
+    expect(running).not.toHaveTextContent('zbývá');
     // zahájená pauza: délka jde změnit, přesun ani odebrání ne
     expect(within(running).queryByRole('button', { name: 'Odebrat pauzu' })).toBeNull();
     expect(within(running).queryByRole('button', { name: 'Přesunout pauzu' })).toBeNull();
     expect(running).not.toHaveAttribute('draggable', 'true');
     await user.selectOptions(within(running).getByRole('combobox', { name: 'Délka pauzy' }), '15');
     await vi.waitFor(() => expect(repo.snapshot().trainings[0].breaks).toEqual([{ after: 1, min: 15 }]));
-    expect(screen.getByRole('button', { name: 'Spustit další kolo hned' }).closest('tr')).toHaveTextContent('zbývá 15:00');
+    expect(screen.getByRole('timer')).toHaveTextContent('15:00');
     await user.click(screen.getByRole('button', { name: 'Spustit další kolo hned' }));
     // (čekání na uložení délky výše posunulo falešné hodiny o pár ms)
     await vi.waitFor(() => expect(repo.snapshot().trainings[0].playTimes?.['pause|0']).toEqual({ startedAt: at(18, 3), endedAt: expect.any(Number) }));
     expect(screen.queryByRole('button', { name: /Spustit další kolo/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Odebrat pauzu' })).toBeNull();
+    expect(screen.queryByRole('timer')).toBeNull();
   });
 
-  it('hráč (ne organizátor) vidí u pauzy, že další kolo spustí organizátor', async () => {
+  it('po dohrání kola začne pauza sama: odpočet bez zahájení (27. 11. 2026)', async () => {
+    window.location.hash = '#/trainings/t1';
+    const played: Training = { ...before, playTimes: { training: { startedAt: at(18, 0) }, [ids[0]]: { startedAt: at(18, 0), endedAt: at(18, 2) } } };
+    render(<App repo={memoryRepository({ players, trainings: [{ ...played, createdBy: 'id1' }] })} auth={organizer()} />);
+    await screen.findByRole('table', { name: 'Rozpis tréninku' });
+    expect(screen.queryByRole('button', { name: 'Zahájit pauzu hned' })).toBeNull();
+    const row = screen.getByRole('button', { name: 'Spustit další kolo hned' }).closest('tr')!;
+    expect(screen.getByRole('timer')).toHaveTextContent('9:00');
+    // běžící pauza je pevná, i když ji nikdo nezahájil ručně
+    expect(within(row).queryByRole('button', { name: 'Odebrat pauzu' })).toBeNull();
+    expect(row).not.toHaveAttribute('draggable', 'true');
+  });
+
+  it('hráč (ne organizátor) vidí, že pauza začne po dohrání kola – bez organizátora', async () => {
     window.location.hash = '#/trainings/t1';
     const auth = memoryAuth({ players: players.map((p) => ({ id: p.id, name: p.name })), signedIn: { playerId: 'id2', isAdmin: false, mustChangePassword: false } });
-    render(<App repo={memoryRepository({ players, trainings: [{ ...paused, createdBy: 'id1' }] })} auth={auth} />);
+    render(<App repo={memoryRepository({ players, trainings: [{ ...before, createdBy: 'id1' }] })} auth={auth} />);
     await screen.findByRole('table', { name: 'Rozpis tréninku' });
-    expect(screen.queryByRole('button', { name: 'Zahájit pauzu' })).toBeNull();
-    expect(screen.getByText(/další kolo spustí organizátor/).closest('tr')).toHaveClass('break');
+    expect(screen.queryByRole('button', { name: 'Zahájit pauzu hned' })).toBeNull();
+    expect(screen.getByText(/začne po dohrání kola/).closest('tr')).toHaveClass('break');
+    expect(screen.queryByText(/spustí organizátor/)).toBeNull();
   });
 });
 
@@ -470,8 +491,8 @@ describe('Moje hry otevře rozehranou hru', () => {
     expect(within(mine).getByRole('button', { name: 'Připraven' })).toBeInTheDocument();
   });
 
-  it('nic není na řadě (pauza), podle hodin po konci: otevře se poslední dohrané kolo a lišta Další kolo čeká na pauzu (19. 11. 2026)', async () => {
-    vi.setSystemTime(new Date(2026, 10, 2, 21, 30)); // plánovaný rozpis dávno skončil, reálně se hraje pozadu
+  it('pauza běží (začala sama po dohrání kola): lišta pauzy s odpočtem, Moje hry jako mimo pauzu, na ose pauza (27. 11. 2026, varianta C)', async () => {
+    vi.setSystemTime(new Date(2026, 10, 2, 21, 12)); // plánovaný rozpis dávno skončil, reálně se hraje pozadu
     const auth = memoryAuth({ players: players.map((p) => ({ id: p.id, name: p.name })), signedIn: { playerId: 'id1', isAdmin: false, mustChangePassword: false } });
     const paused: Training = {
       ...t,
@@ -481,16 +502,100 @@ describe('Moje hry otevře rozehranou hru', () => {
     window.location.hash = '#/my-games';
     render(<App repo={memoryRepository({ players, trainings: [paused] })} auth={auth} />);
     const mine = await screen.findByRole('region', { name: 'Moje kolo' });
-    expect(within(mine).getByRole('group', { name: /^Kolo 1 z 3/ })).toBeInTheDocument();
-    expect(mine.querySelector('.next-bar.wait')).toHaveTextContent('Čeká se na pauzu – spustí ji organizátor');
-    // další kolo čeká: vyšší dílek má ono (světle, „waits“), dohrané kolo 1 jen plnou barvou; přepnutí posune jen šipku
+    const banner = screen.getByRole('timer');
+    expect(banner).toHaveClass('pause-banner');
+    expect(banner).toHaveTextContent('Pauza');
+    expect(banner).toHaveTextContent('do 21:18');
+    expect(banner).toHaveTextContent('6:00');
+    // Moje hry: dohrané kolo 1 a Další kolo „Po pauze“ (odpočet jen v liště)
+    const next = mine.querySelector('.next-bar.wait') as HTMLElement;
+    expect(within(next).getByRole('status')).toHaveTextContent(/^Po pauze$/);
+    expect(mine).not.toHaveTextContent('6:00');
+    expect(document.body).not.toHaveTextContent(/organizátor/);
+    // osa: vyšší dílek a ▼ má běžící pauza; po výběru kola na ose ▼ nad kolem
+    expect(mine.querySelector('.pz.live.cur')).not.toBeNull();
     const seg = (n: number) => within(mine).getByRole('button', { name: new RegExp(`^${n}\\. kolo:`) });
-    expect(seg(1)).toHaveClass('done', 'cur');
-    expect(seg(1)).not.toHaveClass('live');
-    expect(seg(2)).toHaveClass('live', 'waits');
-    await userEvent.setup().click(seg(2));
+    expect(seg(1)).toHaveClass('done');
     expect(seg(1)).not.toHaveClass('cur');
-    expect(seg(2)).toHaveClass('cur', 'live', 'waits');
+    expect(seg(2)).not.toHaveClass('live');
+    await userEvent.setup().click(seg(1));
+    expect(seg(1)).toHaveClass('cur');
+    expect(mine.querySelector('.pz.cur')).toBeNull();
+    // lišta je i na jiných stránkách
+    await userEvent.setup().click(within(screen.getByRole('navigation', { name: 'Hlavní navigace' })).getByRole('button', { name: 'Žebříčky' }));
+    expect(screen.getByRole('timer')).toHaveTextContent('6:00');
+  });
+
+  it('poslední minuta pauzy: lišta zlatě „Pauza končí“', async () => {
+    vi.setSystemTime(new Date(2026, 10, 2, 21, 17, 30));
+    const auth = memoryAuth({ players: players.map((p) => ({ id: p.id, name: p.name })), signedIn: { playerId: 'id1', isAdmin: false, mustChangePassword: false } });
+    const paused: Training = {
+      ...t,
+      breaks: [{ after: 1, min: 10 }],
+      playTimes: { training: { startedAt: at(21, 0) }, [ids[0]]: { startedAt: at(21, 0), endedAt: at(21, 8) } },
+    };
+    window.location.hash = '#/my-games';
+    render(<App repo={memoryRepository({ players, trainings: [paused] })} auth={auth} />);
+    await screen.findByRole('region', { name: 'Moje kolo' });
+    const banner = screen.getByRole('timer');
+    expect(banner).toHaveClass('soon');
+    expect(banner).toHaveTextContent('Pauza končí');
+    expect(banner).toHaveTextContent('0:30');
+  });
+});
+
+describe('pauza v Moje hry: před pauzou (27. 11. 2026)', () => {
+  it('pauza běží a moje další kolo čeká i na hráče z kola po pauze: přesto „Po pauze“ a pauza na ose (bug 27. 11. 2026)', async () => {
+    vi.setSystemTime(new Date(2026, 10, 2, 18, 12));
+    const seven: Player[] = Array.from({ length: 7 }, (_, i) => ({ id: `id${i + 1}`, name: `H${i + 1}`, order: i, archived: false }));
+    const base: Training = { ...t, attendees: seven.map((p) => p.id), plan: { warmupPasses: 2, penaltyKeeper: 4 }, breaks: [{ after: 2, min: 10 }], durationMin: 120 };
+    const q = queueOf(buildSchedule(base));
+    const cut = q.findIndex((e) => e.kind === 'pause');
+    const before = q.slice(0, cut).flatMap((e) => (e.kind === 'item' ? [e.id] : []));
+    const playTimes = { training: { startedAt: at(18, 0) }, ...Object.fromEntries(before.map((id, i) => [id, { startedAt: at(18, 0), endedAt: at(18, 5 + i) }])) };
+    const tr: Training = { ...base, playTimes };
+    // hráč, jehož další utkání po pauze čeká i na spoluhráče z dřívějšího utkání po pauze (activeAt = null)
+    const states = runQueue(q, playTimes, [1, 2], at(18, 12));
+    const after = q.slice(cut + 1).filter((e): e is Extract<QueueEntry, { kind: 'item' }> => e.kind === 'item');
+    const me = seven.find((p) => {
+      const next = after.find((e) => e.players.includes(p.id));
+      return next && states.get(next.id)?.activeAt === null;
+    })!;
+    expect(me).toBeDefined();
+    const auth = memoryAuth({ players: seven.map((p) => ({ id: p.id, name: p.name })), signedIn: { playerId: me.id, isAdmin: false, mustChangePassword: false } });
+    window.location.hash = '#/my-games';
+    render(<App repo={memoryRepository({ players: seven, trainings: [tr] })} auth={auth} />);
+    const region = await screen.findByRole('region', { name: 'Moje kolo' });
+    expect(screen.getByRole('timer')).toHaveTextContent('Pauza');
+    // Další kolo: „Po pauze“, ne „Čeká se na hráče“
+    expect(within(region.querySelector('.next-bar') as HTMLElement).getByRole('status')).toHaveTextContent(/^Po pauze$/);
+    expect(region.querySelector('.pz.live')).not.toBeNull();
+    expect(region.querySelector('.seg.live')).toBeNull(); // během pauzy je „aktuální“ pauza, ne kolo po ní
+  });
+
+
+  it('moje utkání skončilo, druhý stůl ještě hraje: lišta „Pauza 10 min – začne, až…“, Další kolo „Po pauze“', async () => {
+    const eight: Player[] = Array.from({ length: 8 }, (_, i) => ({ id: `id${i + 1}`, name: `H${i + 1}`, order: i, archived: false }));
+    const base: Training = { ...t, attendees: eight.map((p) => p.id), plan: { normal: 2 }, breaks: [{ after: 1, min: 10 }] };
+    const row = buildSchedule(base).sections.flatMap((x) => x.rows).find((r) => r.kind !== 'break')!;
+    const ms = row.cells.flatMap((c) => (c?.type === 'match' ? [c.match] : []));
+    const mine = ms.find((m) => [...m.sideA, ...m.sideB].includes('id1'))!;
+    const other = ms.find((m) => m !== mine)!;
+    const tr: Training = {
+      ...base,
+      scores: { [mine.id]: { ga: 6, gb: 2 } },
+      playTimes: { training: { startedAt: at(18, 0) }, [mine.id]: { startedAt: at(18, 0), endedAt: at(18, 2) }, [other.id]: { startedAt: at(18, 0) } },
+    };
+    const auth = memoryAuth({ players: eight.map((p) => ({ id: p.id, name: p.name })), signedIn: { playerId: 'id1', isAdmin: false, mustChangePassword: false } });
+    window.location.hash = '#/my-games';
+    render(<App repo={memoryRepository({ players: eight, trainings: [tr] })} auth={auth} />);
+    const region = await screen.findByRole('region', { name: 'Moje kolo' });
+    expect(within(region.querySelector('.next-bar') as HTMLElement).getByRole('status')).toHaveTextContent(/^Po pauze$/);
+    const banner = document.querySelector('.pause-banner.pre') as HTMLElement;
+    expect(banner).toHaveTextContent('Pauza 10 min');
+    expect(banner).toHaveTextContent('začne, až se dohrají všechna utkání před ní');
+    expect(document.body).not.toHaveTextContent(/organizátor/);
+    expect(screen.queryByRole('timer')).toBeNull();
   });
 });
 

@@ -7,7 +7,7 @@ import { currentTemplates, matchingTemplate, templateRounds } from '../../domain
 import { roundSequence } from '../../domain/customSchedule';
 import { clubOffered, DISCIPLINES, roundMin, roundStep } from '../../domain/disciplines';
 import { fairness, neverCount } from '../../domain/fairness';
-import { CHANGEOVER_MIN, fillPlan, orderedDisciplines, planTimeline, plannedMinutes, playable, SIM_MIN_PLAYERS } from '../../domain/plan';
+import { CHANGEOVER_MIN, fillPlan, orderedDisciplines, planTimeline, plannedMinutes, selectable, SIM_FULL_MIN_PLAYERS, SIM_MIN_PLAYERS } from '../../domain/plan';
 import { buildSchedule, canBuildSchedule } from '../../domain/schedule';
 import { matchesSkillFilter, SKILL_GROUPS, skillName, type Skill, type SkillFilter, type SkillGroupId } from '../../domain/skills';
 import { clockAt } from '../../domain/solo';
@@ -333,6 +333,9 @@ function DisciplineTable({
           <span>{d.name}</span>
         </label>
         {note}
+        {checked && id === 'simFull' && n > 0 && n < SIM_FULL_MIN_PLAYERS && (
+          <span className="tt-warn">Úplná simulace potřebuje {SIM_FULL_MIN_PLAYERS} hráčů, hraje se zkrácená.</span>
+        )}
         {checked && (d.kind === 'match' || d.kind === 'sim') && (
           <MatchFormatPicker
             id={id}
@@ -466,7 +469,7 @@ function DisciplineTable({
             {rest.length > 0 && (
               <ul className="tt-rows tt-more" aria-label={`Další: ${KIND_TITLE[kind]}`}>
                 {rest.map((d) => {
-                  const ok = playable(d.id, n || undefined) && !(d.kind === 'sim' && n < SIM_MIN_PLAYERS);
+                  const ok = selectable(d.id, n || undefined) && !(d.kind === 'sim' && n < SIM_MIN_PLAYERS);
                   const delta = ok ? plannedMinutes({ ...t.plan, [d.id]: templateRounds(d.id, n, t.tables) }, n, t.breaks, mins) - used : 0;
                   const note = ok ? undefined : <span className="tt-warn">potřebuje aspoň {d.kind === 'sim' ? SIM_MIN_PLAYERS : 2} hráče</span>;
                   return (

@@ -1,5 +1,5 @@
 import type { Skill } from './skills';
-import type { DisciplineId, SoloMetric } from './types';
+import type { DisciplineId, LeagueLength, SoloMetric } from './types';
 
 export type { DisciplineId };
 
@@ -43,6 +43,8 @@ export interface DisciplineDef {
   soloOnly?: boolean;
   /** Jen klubový trénink (Normální leg – ve vlastním tréninku duo je to Jedničky, 1 na 1; Daň za ztrátu – potřebuje rozhodčího). */
   clubOnly?: boolean;
+  /** Jen uvnitř ligové simulace (2ball, 4 na 4): nenabízí se v šabloně ani průvodci, jen na stránce Disciplíny v sekci Simulace. */
+  leagueOnly?: true;
 }
 
 /** Kde se disciplína hraje (12. 11. 2026): klubový trénink, solo, duo. */
@@ -57,8 +59,8 @@ export interface Places {
  * zápasy (ne simulace), ne „jen klub“; sám jen cvičení bez bránícího soupeře, ve dvou ne „jen sám“.
  */
 export function placesOf(d: DisciplineDef): Places {
-  const club = !d.retired && !d.practiceOnly;
-  const practice = !d.retired && !d.clubOnly && (d.kind === 'match' || (d.kind === 'drill' && (!!d.metric || !!d.individual)));
+  const club = !d.retired && !d.practiceOnly && !d.leagueOnly;
+  const practice = !d.retired && !d.clubOnly && !d.leagueOnly && (d.kind === 'match' || (d.kind === 'drill' && (!!d.metric || !!d.individual)));
   return { club, solo: practice && d.kind === 'drill' && !d.needsPartner, duo: practice && !d.soloOnly };
 }
 
@@ -123,7 +125,14 @@ export const DEFAULT_DISCIPLINES: readonly DisciplineDef[] = [
   // 12. 11. 2026: singly do 6 jako Jedničky, skóre do souhrnu i žebříčku Zápasy.
   { id: 'goalieWar', kind: 'match', name: 'Goalie war', min: 8, explain: 'Goalie war', singlesOnly: true, skills: ['shot2', 'defense'] },
   { id: 'penalty6', kind: 'match', name: 'Penalty', min: 8, explain: 'Penalty', singlesOnly: true, skills: ['shot3', 'defense'] },
-  { id: 'sim', kind: 'sim', name: 'Simulace ligového kola', min: 40, explain: 'Simulace ligového kola', skills: ['doubles', 'matchPlay', 'clutch'] },
+  // Simulace ligy ve dvou délkách (30. 11. 2026): zkrácená (4+ hráčů, 2 fáze jako dřív simulace) a úplná (8+ hráčů, 3× delší).
+  { id: 'simShort', kind: 'sim', name: 'Simulace ligy – zkrácená', min: 40, explain: 'Simulace ligy – zkrácená', skills: ['doubles', 'matchPlay', 'clutch'] },
+  { id: 'simFull', kind: 'sim', name: 'Simulace ligy – úplná', min: 120, explain: 'Simulace ligy – úplná', skills: ['doubles', 'matchPlay', 'clutch'] },
+  // Vyřazená stará simulace: zůstává kvůli starším tréninkům, nové z ní dělají zkrácenou.
+  { id: 'sim', kind: 'sim', name: 'Simulace ligového kola', min: 40, explain: 'Simulace ligového kola', skills: ['doubles', 'matchPlay', 'clutch'], retired: true, successor: 'simShort' },
+  // Disciplíny uvnitř ligové simulace; kind 'sim', aby je stránka Disciplíny ukázala v sekci Simulace a doba míčku / formát fungovaly stejně.
+  { id: 'twoBall', kind: 'sim', name: '2ball', min: 10, explain: '2ball', leagueOnly: true, skills: ['doubles', 'tempo'] },
+  { id: 'fourOnFour', kind: 'sim', name: '4 na 4', min: 10, explain: '4 na 4', leagueOnly: true, skills: ['doubles', 'tempo'] },
 ];
 
 /** Aktuální disciplíny: výchozí + úpravy z katalogu (nastavuje applyCatalog). `min` je délka kola pro nové tréninky. */
@@ -161,3 +170,6 @@ const MIN_BEFORE_20: DisciplineMins = {
 
 /** Snímek aktuálních délek kol (nabízených disciplín) – ukládá se do nového / upraveného tréninku. */
 export const catalogMins = (): DisciplineMins => Object.fromEntries(DISCIPLINES.filter((d) => !d.retired).map((d) => [d.id, d.min]));
+
+/** Délka ligové simulace podle disciplíny; jiná disciplína (i stará `sim`) = null. */
+export const leagueLengthOf = (id: DisciplineId): LeagueLength | null => (id === 'simShort' ? 'short' : id === 'simFull' ? 'full' : null);

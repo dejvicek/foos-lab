@@ -65,7 +65,7 @@ describe('useAppState – poslední stav uložený v zařízení', () => {
   it('uložený kurzor: po startu se ze serveru ptá jen na změny', async () => {
     const base = memoryRepository({ players: [], trainings: [t] });
     const asked: string[] = [];
-    const none: Changes = { cursor: 'c2', players: [], trainings: [], scores: [{ trainingId: 't1', matchId: m.id, score: { ga: 2, gb: 0 } }], solo: [], playTimes: [], deleted: { players: [], trainings: [], scores: [], solo: [], playTimes: [] } };
+    const none: Changes = { cursor: 'c2', players: [], trainings: [], scores: [{ trainingId: 't1', matchId: m.id, score: { ga: 2, gb: 0 } }], solo: [], playTimes: [], league: [], lineups: [], shots: [], deleted: { players: [], trainings: [], scores: [], solo: [], playTimes: [], league: [], lineups: [], shots: [] } };
     const repo: Repository = { ...base, loadChanges: async (c) => (asked.push(c), { changes: none }) };
     const snapshot = memorySnapshot(saved(t, 'c1'));
     const { result } = renderHook(() => useAppState(repo, { ...opts, snapshot }));

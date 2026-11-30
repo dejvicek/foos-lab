@@ -11,6 +11,8 @@ export const DURATION_OPTIONS = Array.from({ length: 13 }, (_, i) => 60 + i * 15
 export const DEFAULT_DURATION = 180;
 /** Simulace ligového kola potřebuje aspoň 4 hráče (dvojice). */
 export const SIM_MIN_PLAYERS = 4;
+/** Úplná simulace ligy potřebuje aspoň 8 hráčů. */
+export const SIM_FULL_MIN_PLAYERS = 8;
 
 /**
  * Výchozí výběr vlastního tréninku (12. 11. 2026, doporučení trenérské konzultace): solo asi 45 min –
@@ -32,11 +34,16 @@ export function playable(id: DisciplineId, players?: number): boolean {
   const d = discipline(id);
   if (d.practiceOnly) return false; // Čistá desítka a „bez brankáře“ jen ve vlastním tréninku (ten má vlastní plán)
   if (players === undefined) return true;
-  if (d.kind === 'sim') return players >= SIM_MIN_PLAYERS;
+  if (d.leagueOnly) return false; // 2ball a 4 na 4 jsou součástí ligy, samostatně se neplánují
+  if (d.kind === 'sim') return players >= (id === 'simFull' ? SIM_FULL_MIN_PLAYERS : SIM_MIN_PLAYERS);
   if (d.kind === 'match' && d.lossTax) return players >= 3; // Daň: aspoň singl + rozhodčí
   if (d.kind === 'match' || d.needsPartner) return players >= 2;
   return true;
 }
+
+/** Jde disciplínu do tréninku zvolit? Úplná simulace od 4 hráčů (pod 8 se hraje zkrácená), jinak jako playable(). */
+export const selectable = (id: DisciplineId, players?: number): boolean =>
+  id === 'simFull' && players !== undefined ? players >= SIM_MIN_PLAYERS : playable(id, players);
 
 /** Kolik kol cvičení je potřeba, aby se ve dvojicích vystřídali všichni. */
 export function drillRoundsNeeded(players: number, tables: number): number {
@@ -142,7 +149,7 @@ export const plannedMinutes = (plan: Plan, players?: number, breaks?: Breaks, mi
 
 /** Plán bez disciplín, které se při daném počtu hráčů nehrají. */
 export function playablePlan(plan: Plan, players?: number): Plan {
-  return Object.fromEntries((Object.entries(plan) as [DisciplineId, number][]).map(([id, n]) => [id, playable(id, players) ? n : 0])) as Plan;
+  return Object.fromEntries((Object.entries(plan) as [DisciplineId, number][]).map(([id, n]) => [id, selectable(id, players) ? n : 0])) as Plan;
 }
 
 /**

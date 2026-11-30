@@ -25,6 +25,8 @@ export function roundName(a: Assignment): string {
 
 /** Pravidlo kola jednou větou z pohledu hráče. */
 export function roundRule(a: Assignment, _me: PlayerId): string {
+  // Fáze ligy bez potvrzených sestav: kdo hraje, ještě nikdo neví – stav ukazuje karta zápisu (30. 11. 2026).
+  if (a.role === 'wait' && a.row.league && a.row.league.status !== 'confirmed') return '';
   if (a.role === 'wait') return 'Toto kolo nehraješ.';
   const m = a.match;
   if (a.group) {
@@ -34,6 +36,8 @@ export function roundRule(a: Assignment, _me: PlayerId): string {
     return c.metric ? '' : (a.row.rule ?? '');
   }
   if (!m) return a.row.rule ?? '';
+  // Simulace ligy (30. 11. 2026): pravidlo řádku už nese název disciplíny – bez staré předpony.
+  if (m.block === 'sim' && a.row.league) return a.row.rule ? `${a.row.rule}.` : '';
   if (m.block === 'sim') return a.row.rule ? `Simulace ligového kola, ${a.row.rule}.` : 'Simulace ligového kola.';
   const parts: string[] = [];
   if (a.role === 'referee') parts.push(m.trackLosses ? 'Jsi rozhodčí: čárkuješ ztráty' : 'Jsi rozhodčí');
@@ -72,7 +76,13 @@ export function MyTimeline({
   onPick,
   prev,
   next,
+  livePause,
+  pauseCurrent = false,
 }: {
+  /** ▼ nad běžící pauzou (`livePause`) místo nad zobrazeným kolem (27. 11. 2026). */
+  pauseCurrent?: boolean;
+  /** Index pauzy v `segs`, která právě běží a na kterou čeká moje další kolo (27. 11. 2026): vyšší dílek jako aktuální kolo. */
+  livePause?: number;
   segs: ProgressSeg[];
   current: number;
   /** Odehraná kola (plná barva); zobrazené kolo jen zvětší dílek, barvy nemění (19. 11. 2026). */
@@ -96,7 +106,13 @@ export function MyTimeline({
       <span className="prog" role="group" aria-label={progressLabel(segs, current, startTime)}>
         {segs.map((x, i) =>
           x.kind === 'break' ? (
-            <span key={i} className="pz" style={{ flexGrow: x.min }} title={`Pauza ${x.min} min · ${clockAt(startTime, x.time)}`} />
+            <span
+              key={i}
+              className={`pz${i === livePause ? ` live${pauseCurrent ? ' cur' : ''}` : ''}`}
+              style={{ flexGrow: x.min }}
+              title={`Pauza ${x.min} min · ${clockAt(startTime, x.time)}`}
+              aria-current={i === livePause && pauseCurrent ? 'step' : undefined}
+            />
           ) : (
             <button
               key={i}

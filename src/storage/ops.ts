@@ -1,6 +1,7 @@
 import type { CatalogData } from '../domain/catalog';
 import type { SoloSlot } from '../domain/solo';
-import type { LockedRound, MatchId, Player, PlayerId, PlayTime, Score, SimTeams, SoloKey, Training } from '../domain/types';
+import type { LockedRound, MatchId, Player, PlayerId, PlayTime, Score, SimTeams, SoloKey, Training, LeagueSetup, LeagueSide, Lineup, PenaltyShot } from '../domain/types';
+import { lineupKey } from '../domain/league';
 import { StorageError } from './errors';
 import type { DrillTap, Repository, ScoreTap } from './repository';
 
@@ -10,6 +11,9 @@ export const pendingKey = {
   solo: (tid: string, pid: string, key: string) => `${tid}::solo::${pid}::${key}`,
   training: (tid: string) => `${tid}::training`,
   time: (tid: string, itemId: string) => `${tid}::time::${itemId}`,
+  league: (tid: string) => `${tid}::league`,
+  lineup: (tid: string, key: string) => `${tid}::lineup::${key}`,
+  shots: (tid: string) => `${tid}::shots`,
   players: 'players',
   catalog: 'catalog',
 };
@@ -45,11 +49,18 @@ export type Op =
   /** Připravenost strany / hráče (migrace 31). */
   | { kind: 'readyItem'; trainingId: string; itemId: string; key: string; ready: boolean; keys: string[]; at: number }
   | { kind: 'endItem'; trainingId: string; itemId: string; startedAt?: number; endedAt: number }
-  | { kind: 'savePlayTime'; trainingId: string; itemId: string; time: PlayTime | null };
+  | { kind: 'savePlayTime'; trainingId: string; itemId: string; time: PlayTime | null }
+  /** Simulace ligy (migrace 34). Střely se mezi sebou nespojují – záleží na pořadí. */
+  | { kind: 'setupLeague'; trainingId: string; setup: LeagueSetup }
+  | { kind: 'setLeagueTeams'; trainingId: string; setup: LeagueSetup }
+  | { kind: 'setPenaltyFirst'; trainingId: string; side: LeagueSide }
+  | { kind: 'saveLineup'; trainingId: string; phaseId: string; side: LeagueSide; lineup: Lineup; confirm: boolean }
+  | { kind: 'tapPenalty'; trainingId: string; shot: PenaltyShot }
+  | { kind: 'undoPenalty'; trainingId: string; shotId: string };
 
 /** Konfigurace tréninku bez toho, co se ukládá zvlášť (skóre, výsledky, časy, události). */
 export function configOf(t: Training): Training {
-  const { soloAttempts: _a, events: _e, playTimes: _p, ...rest } = t;
+  const { soloAttempts: _a, events: _e, playTimes: _p, league: _l, lineups: _u, penaltyShots: _s, ...rest } = t;
   return { ...rest, scores: {}, soloResults: {} };
 }
 
@@ -80,6 +91,15 @@ export function opKey(op: Op): string {
     case 'endItem':
     case 'savePlayTime':
       return pendingKey.time(op.trainingId, op.itemId);
+    case 'setupLeague':
+    case 'setLeagueTeams':
+    case 'setPenaltyFirst':
+      return pendingKey.league(op.trainingId);
+    case 'saveLineup':
+      return pendingKey.lineup(op.trainingId, lineupKey(op.phaseId, op.side));
+    case 'tapPenalty':
+    case 'undoPenalty':
+      return pendingKey.shots(op.trainingId);
   }
 }
 
@@ -123,7 +143,10 @@ export type OpResult =
   | { kind: 'solo'; trainingId: string; playerId: PlayerId; key: SoloKey; value: number; attempts: number | null }
   | { kind: 'playTime'; trainingId: string; itemId: string; time: PlayTime }
   /** Uložené nastavení tréninku – appka z něj převezme novou verzi. */
-  | { kind: 'training'; trainingId: string; version: number | undefined };
+  | { kind: 'training'; trainingId: string; version: number | undefined }
+  | { kind: 'league'; trainingId: string; setup: LeagueSetup }
+  | { kind: 'lineup'; trainingId: string; key: string; lineup: Lineup }
+  | { kind: 'shot'; trainingId: string; shot: PenaltyShot };
 
 /** Provede zápis v úložišti; u ťuknutí a časů utkání vrací stav po zápisu. */
 export async function runOp(repo: Repository, op: Op): Promise<OpResult | undefined> {
@@ -166,6 +189,18 @@ export async function runOp(repo: Repository, op: Op): Promise<OpResult | undefi
       return { kind: 'playTime', trainingId: op.trainingId, itemId: op.itemId, time: await repo.endItem(op.trainingId, op.itemId, op.startedAt, op.endedAt) };
     case 'savePlayTime':
       return void (await repo.savePlayTime(op.trainingId, op.itemId, op.time));
+    case 'setupLeague':
+      return { kind: 'league', trainingId: op.trainingId, setup: await repo.setupLeague(op.trainingId, op.setup) };
+    case 'setLeagueTeams':
+      return { kind: 'league', trainingId: op.trainingId, setup: await repo.setLeagueTeams(op.trainingId, op.setup) };
+    case 'setPenaltyFirst':
+      return { kind: 'league', trainingId: op.trainingId, setup: await repo.setPenaltyFirst(op.trainingId, op.side) };
+    case 'saveLineup':
+      return { kind: 'lineup', trainingId: op.trainingId, key: lineupKey(op.phaseId, op.side), lineup: await repo.saveLineup(op.trainingId, op.phaseId, op.side, op.lineup, op.confirm) };
+    case 'tapPenalty':
+      return { kind: 'shot', trainingId: op.trainingId, shot: await repo.tapPenalty(op.trainingId, op.shot) };
+    case 'undoPenalty':
+      return void (await repo.undoPenalty(op.trainingId, op.shotId));
     default:
       // Zápis z fronty uložené jinou verzí appky.
       throw new StorageError(`Neznámý zápis ${(op as { kind: string }).kind}`, true, 'zápis z jiné verze appky');

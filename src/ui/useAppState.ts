@@ -7,16 +7,17 @@ import { tapDelta, tapDrill } from '../domain/drillTap';
 import { streakLimitSec, streakTap, trainingStreak } from '../domain/streak';
 import type { SoloMetricDef } from '../domain/solo';
 import type { CatalogData } from '../domain/catalog';
-import { bump, bumpLimit } from '../domain/legState';
+import { bump, bumpTwo, tapMax } from '../domain/legState';
 import { parseSoloKey } from '../domain/solo';
-import type { GameEvent, Match, MatchId, Player, PlayerId, PlayTime, Score, SoloKey, Training } from '../domain/types';
+import type { GameEvent, LeagueSetup, LeagueSide, Lineup, Match, MatchId, PenaltyShot, Player, PlayerId, PlayTime, Score, SoloKey, Training } from '../domain/types';
+import { lineupKey } from '../domain/league';
 import { isPermanent, userMessageOf } from '../storage/errors';
 import { configOf, mergeHead, opKey, runOp, type Op, type OpResult } from '../storage/ops';
 import { freshOnly, noOutbox, type Outbox, type Queued } from '../storage/outbox';
 import { withoutEvents, type SnapshotStore } from '../storage/snapshot';
 import type { AppData, Repository } from '../storage/repository';
 import { newUuid } from './ids';
-import { applyChanges, mergeRemote, mergeTrainingEcho, pendingKey } from './merge';
+import { applyChanges, mergeRemote, mergeTrainingEcho, pendingKey, removeShot, withLeague, withLineup, withShot } from './merge';
 
 export type Status = 'loading' | 'error' | 'ready';
 export type SaveState = 'idle' | 'saving' | 'retrying';
@@ -51,6 +52,8 @@ export interface AppStore {
    * Ťuknutí, které nic nezmění (strop legu, nula), se neposílá.
    */
   bumpScore(trainingId: string, match: Match, field: keyof Score, delta: number): void;
+  /** 2ball: +2 jedním ťuknutím – dvě události průběhu a jeden zápis se dvěma ťuknutími (strop legu o bod výš). */
+  bumpScoreTwo(trainingId: string, match: Match, field: 'ga' | 'gb'): void;
   /** Pokus cvičení (✓ / ✗, delta −1 = zpět) u stolu `itemId`: výsledek, počet pokusů i událost jedním zápisem. */
   tapSolo(trainingId: string, playerId: PlayerId, key: SoloKey, def: SoloMetricDef, ok: boolean, delta: 1 | -1, itemId: string): void;
   /** Zahájení utkání (teď). Čas se zapíše, jen když ještě není – dohrané utkání znovu neotevře. */
@@ -80,6 +83,18 @@ export interface AppStore {
   saveScore(trainingId: string, matchId: MatchId, s: Score): void;
   /** Výsledek sólové části: lokálně hned, do úložiště s odstupem. null maže. */
   saveSolo(trainingId: string, playerId: PlayerId, key: SoloKey, value: number | null): void;
+  /** Simulace ligy: založení (los týmů). První zápis vyhrává, i lokálně. */
+  setupLeague(trainingId: string, s: LeagueSetup): void;
+  /** Simulace ligy: úprava týmů a kapitánů. */
+  setLeagueTeams(trainingId: string, s: LeagueSetup): void;
+  /** Los rozstřelu (kdo střílí první); platí první zapsaný. */
+  setPenaltyFirst(trainingId: string, side: LeagueSide): void;
+  /** Sestava strany ve fázi; `confirm` ji potvrdí (čas potvrzení = hodiny zařízení, server ho přepíše). */
+  saveLineup(trainingId: string, phaseId: string, side: LeagueSide, l: Lineup, confirm: boolean): void;
+  /** Střela rozstřelu (id, leg a seq staví volající). */
+  tapPenalty(trainingId: string, shot: PenaltyShot): void;
+  /** Zpět: smaže poslední střelu. */
+  undoPenalty(trainingId: string, shotId: string): void;
   newId(): string;
 }
 
@@ -117,6 +132,9 @@ const inTraining = (d: AppData, id: string, fn: (t: Training) => Training): AppD
 /** Převezme stav po zápisu vrácený serverem. */
 function withResult(d: AppData, r: Exclude<OpResult, { kind: 'training' }>): AppData {
   return inTraining(d, r.trainingId, (t) => {
+    if (r.kind === 'league') return withLeague(t, r.setup);
+    if (r.kind === 'lineup') return withLineup(t, r.key, r.lineup);
+    if (r.kind === 'shot') return withShot(t, r.shot);
     if (r.kind === 'score') {
       const scores = { ...t.scores };
       if (isEmptyScore(r.score)) delete scores[r.matchId];
@@ -270,6 +288,14 @@ export function useAppState(
         const result = await runOp(repo, op);
         queue.current.splice(0, count);
         persist();
+        if (op.kind === 'tapPenalty' || op.kind === 'undoPenalty') restored.current = true; // po střelách dorovnat (mohly přijít cizí)
+        if (op.kind === 'tapPenalty' && result?.kind === 'shot' && result.shot.id !== op.shot.id) {
+          // Místo už obsadila střela z jiného zařízení: naše ťuknutí se neuložilo – ne potichu.
+          update((d) => withResult(d, result));
+          rejected = true;
+          setSaveError('Střelu se nepodařilo uložit (místo už zapsalo jiné zařízení). Zobrazuji data ze serveru.');
+          continue;
+        }
         if (result?.kind === 'training') {
           // Uložené nastavení má novou verzi: platí pro lokální stav i pro vlastní úpravy, které na ni navazují.
           const { trainingId, version } = result;
@@ -415,6 +441,20 @@ export function useAppState(
       playTime: live((tid, itemId, p) => {
         if (busy(pendingKey.time(tid, itemId))) return;
         update((d) => inTraining(d, tid, (t) => withPlayTime(t, itemId, p)));
+      }),
+      league: live((tid, s) => {
+        if (busy(pendingKey.league(tid))) return;
+        update((d) => inTraining(d, tid, (t) => withLeague(t, s)));
+      }),
+      lineup: live((tid, key, l) => {
+        if (busy(pendingKey.lineup(tid, key))) return;
+        update((d) => inTraining(d, tid, (t) => withLineup(t, key, l)));
+      }),
+      shot: live((tid, shot, gone) => {
+        // Příchozí střely se berou vždy (střela jen přibývá); mazání jen bez čekajícího zápisu střel.
+        if (gone) {
+          if (!busy(pendingKey.shots(tid))) update((d) => inTraining(d, tid, (t) => removeShot(t, shot.leg, shot.seq)));
+        } else update((d) => inTraining(d, tid, (t) => withShot(t, shot)));
       }),
       event: live((tid, e) => update((d) => inTraining(d, tid, (t) => withEvent(t, e)))),
       resync: () => {
@@ -578,8 +618,33 @@ export function useAppState(
           kind: 'tapScore',
           trainingId,
           matchId: match.id,
-          taps: [{ id: e.id, at: e.at, field, delta, max: bumpLimit(match, field) }],
+          taps: [{ id: e.id, at: e.at, field, delta, max: tapMax(match, field) }],
           ...(autoStart ? { start: { itemId: item, at: e.at } } : {}),
+        });
+      },
+      bumpScoreTwo: (trainingId: string, match: Match, field: 'ga' | 'gb') => {
+        const t = dataRef.current.trainings.find((x) => x.id === trainingId);
+        if (!t) return;
+        const two = bumpTwo(match, t.scores[match.id] ?? {}, field);
+        if (!two) return; // dohraný leg / strop: nic se neposílá
+        const at = Date.now();
+        const side = field === 'ga' ? 'A' : 'B';
+        const events: GameEvent[] = Array.from({ length: two.goals }, () => ({ id: newUuid(), itemId: match.id, at, kind: 'goal', side, delta: 1 }));
+        const item = baseMatchId(match.id);
+        const autoStart = isClub(t) && shouldAutoStart(t.playTimes?.[item]);
+        update((d) =>
+          inTraining(d, trainingId, (x) => {
+            const y = events.reduce(withEvent, { ...x, scores: { ...x.scores, [match.id]: two.score } });
+            return autoStart && shouldAutoStart(y.playTimes?.[item]) ? withPlayTime(y, item, { ...y.playTimes?.[item], startedAt: at }) : y;
+          }),
+        );
+        // Každý gól je ťuknutí se stropem o bod nad koncem legu – databáze tak +2 neusekne na 6.
+        enqueue({
+          kind: 'tapScore',
+          trainingId,
+          matchId: match.id,
+          taps: events.map((e) => ({ id: e.id, at: e.at, field, delta: 1, max: two.max })),
+          ...(autoStart ? { start: { itemId: item, at } } : {}),
         });
       },
       tapSolo: (trainingId: string, playerId: PlayerId, key: SoloKey, def: SoloMetricDef, ok: boolean, delta: 1 | -1, itemId: string) => {
@@ -665,6 +730,36 @@ export function useAppState(
           if (n > 0) watched.current.set(trainingId, n);
           else watched.current.delete(trainingId);
         };
+      },
+      setupLeague: (trainingId: string, setup: LeagueSetup) => {
+        update((d) => inTraining(d, trainingId, (t) => (t.league ? t : withLeague(t, setup))));
+        enqueue({ kind: 'setupLeague', trainingId, setup });
+      },
+      setLeagueTeams: (trainingId: string, setup: LeagueSetup) => {
+        update((d) => inTraining(d, trainingId, (t) => withLeague(t, { ...setup, ...(t.league?.penaltyFirst ? { penaltyFirst: t.league.penaltyFirst } : {}) })));
+        enqueue({ kind: 'setLeagueTeams', trainingId, setup });
+      },
+      setPenaltyFirst: (trainingId: string, side: LeagueSide) => {
+        update((d) => inTraining(d, trainingId, (t) => (!t.league || t.league.penaltyFirst ? t : withLeague(t, { ...t.league, penaltyFirst: side }))));
+        enqueue({ kind: 'setPenaltyFirst', trainingId, side });
+      },
+      saveLineup: (trainingId: string, phaseId: string, side: LeagueSide, lineup: Lineup, confirm: boolean) => {
+        const at = Date.now();
+        update((d) => inTraining(d, trainingId, (t) => withLineup(t, lineupKey(phaseId, side), confirm ? { ...lineup, confirmedAt: at } : lineup)));
+        enqueue({ kind: 'saveLineup', trainingId, phaseId, side, lineup, confirm });
+      },
+      tapPenalty: (trainingId: string, shot: PenaltyShot) => {
+        update((d) => inTraining(d, trainingId, (t) => withShot(t, shot)));
+        enqueue({ kind: 'tapPenalty', trainingId, shot });
+      },
+      undoPenalty: (trainingId: string, shotId: string) => {
+        update((d) =>
+          inTraining(d, trainingId, (t) => {
+            const shot = t.penaltyShots?.find((x) => x.id === shotId);
+            return shot ? removeShot(t, shot.leg, shot.seq) : t;
+          }),
+        );
+        enqueue({ kind: 'undoPenalty', trainingId, shotId });
       },
       loadBackup: () => repo.loadBackup(),
       newId: newUuid,

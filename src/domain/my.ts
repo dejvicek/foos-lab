@@ -1,4 +1,7 @@
-import type { Cell, Match, Player, PlayerId, Schedule, ScheduleRow, Training } from './types';
+import { lineupKey, PENALTY_PHASE, reconcileSetup } from './league';
+import { currentPhase, phaseStatus } from './lineup';
+import { penaltiesPending } from './finished';
+import type { Cell, LeagueSide, Match, Player, PlayerId, Schedule, ScheduleRow, Training } from './types';
 
 export interface Viewer {
   playerId: PlayerId | null;
@@ -14,12 +17,33 @@ export function viewerOf(playerId: PlayerId | null, isAdmin: boolean, players: P
 }
 
 /** Admin se může dívat jako jiná role (23. 11. 2026, *rozhodnutí uživatele*): jen zobrazení, databáze ho dál zná jako admina. */
-export type ViewAs = 'admin' | 'organizer' | 'player';
+export type ViewAsRole = 'admin' | 'organizer' | 'player';
+/** … nebo jako konkrétní hráč ze soupisky (30. 11. 2026, *pokyn uživatele*): appka se chová, jako by byl přihlášený on. */
+export type ViewAs = ViewAsRole | { player: PlayerId };
 
 /** Pohled jako zvolená role – jen snižuje oprávnění a jen adminovi; kdo admin není, zůstává beze změny. */
-export function viewAsRole(v: Viewer, as: ViewAs): Viewer {
+export function viewAsRole(v: Viewer, as: ViewAsRole): Viewer {
   if (!v.isAdmin || as === 'admin') return v;
   return { ...v, isAdmin: false, isOrganizer: as === 'organizer' };
+}
+
+/** Hráč, za kterého se admin dívá – jen aktivní hráč soupisky; jinak null. */
+export function viewAsPlayer(as: ViewAs, players: Player[]): Player | null {
+  if (typeof as === 'string') return null;
+  return players.find((p) => p.id === as.player && !p.archived) ?? null;
+}
+
+/** Platný pohled: hráč, který už na soupisce není nebo je archivovaný, → zpět admin (uložená volba zůstane). */
+export const effectiveViewAs = (as: ViewAs, players: Player[]): ViewAs => (typeof as === 'string' || viewAsPlayer(as, players) ? as : 'admin');
+
+/**
+ * Kdo se dívá při pohledu „jako“: role jen sníží oprávnění, konkrétní hráč = jeho id, bez admina, organizátor podle
+ * soupisky. Jen pro admina; databáze ho dál zná jako admina, takže zápisy procházejí.
+ */
+export function viewerAs(v: Viewer, as: ViewAs, players: Player[]): Viewer {
+  if (typeof as === 'string') return viewAsRole(v, as);
+  const p = v.isAdmin ? viewAsPlayer(as, players) : null;
+  return p ? { playerId: p.id, isAdmin: false, isOrganizer: !!p.organizer } : v;
 }
 
 /** Zakládat tréninky smí jen admin a organizátor (10. 11. 2026, zrcadlí politiku „insert“ v databázi). */
@@ -64,6 +88,45 @@ export function canWriteMatch(v: Viewer, m: Match, t: Training): boolean {
   if (!attends(v, t)) return false;
   if ([...m.sideA, ...m.sideB].includes(v.playerId!)) return true;
   return t.format === 'custom' && m.referee === v.playerId;
+}
+
+/** Smí psát sestavu strany ligy? Kapitán strany, který trénuje, nebo canManage (zrcadlí can_write_lineup). */
+export function canWriteLineup(v: Viewer, t: Training, side: LeagueSide): boolean {
+  if (!t.league) return false;
+  if (canManage(v, t)) return true;
+  const captain = side === 'home' ? t.league.homeCaptain : t.league.guestCaptain;
+  return v.playerId !== null && v.playerId === captain && attends(v, t);
+}
+
+/**
+ * Musí teď přihlášený zapsat něco za svou stranu simulace ligy (30. 11. 2026, tečka u Moje hry)? Kapitán strany, nebo
+ * canManage, který v ní hraje: volba disciplíny (domácí první), zápis aktuální fáze (hosté → domácí), nebo po remíze
+ * pořadí na penalty. Null = nic nečeká (nebo čeká soupeř).
+ */
+export function lineupTurn(v: Viewer, t: Training, s: Schedule): 'choice' | 'lineup' | 'penalty' | null {
+  if (!t.league || !v.playerId) return null;
+  const setup = reconcileSetup(t.league, t.attendees);
+  const side: LeagueSide | null = setup.home.includes(v.playerId) ? 'home' : setup.guest.includes(v.playerId) ? 'guest' : null;
+  if (!side || !canWriteLineup(v, t, side)) return null;
+  const lineups = t.lineups ?? {};
+  if (penaltiesPending(t, s)) return lineups[lineupKey(PENALTY_PHASE, side)]?.confirmedAt != null ? null : 'penalty';
+  const cur = currentPhase(setup, lineups);
+  if (!cur || lineups[lineupKey(cur.id, side)]?.confirmedAt != null) return null;
+  const st = phaseStatus(cur, lineups);
+  if (st === 'choice') return side === 'home' ? 'choice' : null;
+  return (st === 'home') === (side === 'home') ? 'lineup' : null;
+}
+
+/** Smí ťukat penalty? canManage, kapitán, nebo hráč z potvrzeného pořadí (zrcadlí can_tap_penalty). */
+export function canTapPenalty(v: Viewer, t: Training): boolean {
+  if (!t.league) return false;
+  if (canManage(v, t)) return true;
+  if (v.playerId === null) return false;
+  if (v.playerId === t.league.homeCaptain || v.playerId === t.league.guestCaptain) return true;
+  return (['home', 'guest'] as const).some((side) => {
+    const l = t.lineups?.[lineupKey(PENALTY_PHASE, side)];
+    return l?.confirmedAt != null && !!l.order?.includes(v.playerId!);
+  });
 }
 
 /**

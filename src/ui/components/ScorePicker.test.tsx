@@ -170,3 +170,48 @@ describe('ScorePicker – Daň za ztrátu', () => {
     expect(saved.at(-1)).toMatchObject({ gb: 3, la: 3 });
   });
 });
+
+describe('ScorePicker – 2ball (30. 11. 2026)', () => {
+  const twoBall: Match = { ...base, block: 'sim', discipline: 'twoBall', bestOf: 3, legTo: 6 };
+  it('leg jde zapsat i 7 : 5 a tlačítko +2 přičte dva body', async () => {
+    const user = userEvent.setup();
+    const saved: Score[] = [];
+    render(<Harness match={twoBall} initial={{ ga: 3, gb: 5 }} saved={saved} />);
+    await user.click(screen.getByRole('button', { name: 'S: +2 vlevo' }));
+    expect(saved.at(-1)).toEqual({ ga: 5, gb: 5 });
+    await user.click(screen.getByRole('button', { name: 'S: góly vlevo 7' }));
+    expect(saved.at(-1)).toEqual({ ga: 7, gb: 5 });
+    expect(screen.getByRole('button', { name: 'S: +2 vpravo' })).toBeDisabled(); // leg dohraný
+  });
+  it('7 jen proti nejvýš 5; 7 : 6 a 7 proti 6+ nejde zapsat', () => {
+    const chip = (side: string, v: number) => screen.getByRole('button', { name: `S: góly ${side} ${v}` });
+    const { unmount } = render(<Harness match={twoBall} initial={{ ga: 3, gb: 5 }} />);
+    expect(chip('vlevo', 7)).toBeEnabled(); // 7 : 5
+    unmount();
+    const r2 = render(<Harness match={twoBall} initial={{ ga: 3, gb: 6 }} />);
+    expect(chip('vlevo', 7)).toBeDisabled(); // 7 : 6
+    expect(chip('vlevo', 5)).toBeEnabled();
+    r2.unmount();
+    render(<Harness match={twoBall} initial={{ ga: 7, gb: 4 }} />);
+    expect(chip('vpravo', 6)).toBeDisabled(); // 7 : 6
+    expect(chip('vpravo', 7)).toBeDisabled(); // 7 : 7
+    expect(chip('vpravo', 5)).toBeEnabled();
+  });
+  it('rozhodující leg o 2: 8 : 6 i 10 : 9 jde zapsat', async () => {
+    const user = userEvent.setup();
+    const saved: Score[] = [];
+    const last: Match = { ...twoBall, winBy2: true, cap: 10 };
+    const { unmount } = render(<Harness match={last} initial={{ ga: 5, gb: 6 }} saved={saved} />);
+    await user.click(screen.getByRole('button', { name: 'S: góly vlevo 8' }));
+    expect(saved.at(-1)).toEqual({ ga: 8, gb: 6 });
+    unmount();
+    render(<Harness match={last} initial={{ ga: 8, gb: 9 }} saved={saved} />);
+    await user.click(screen.getByRole('button', { name: 'S: góly vlevo 10' }));
+    expect(saved.at(-1)).toEqual({ ga: 10, gb: 9 });
+  });
+  it('jiný zápas sedmičku ani +2 nemá', () => {
+    render(<Harness />);
+    expect(screen.queryByRole('button', { name: 'S: góly vlevo 7' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /\+2/ })).toBeNull();
+  });
+});

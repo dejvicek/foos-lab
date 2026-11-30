@@ -213,6 +213,28 @@ label { font-weight: 600; font-size: 13px; }
 /* Bez spojení: tichá informace, že data nemusí být aktuální (zápisy čekají ve frontě). */
 .offline-banner { background: var(--line); color: var(--ink); padding: 6px 24px; font-size: 13px; font-weight: 600; }
 /* Nová verze appky: klidná lišta (není to chyba), tlačítko Obnovit. */
+/* Lišta pauzy (27. 11. 2026, *rozhodnutí uživatele*, varianta C): pod hlavičkou na všech stránkách, dokud pauza
+   neskončí. Před pauzou šrafovaná světlá, když běží grafitová s odpočtem, poslední minutu zlatá (zlatá = teď ty). */
+.pause-banner {
+  position: sticky; top: var(--nav-h); z-index: 9;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 24px;
+  background: var(--pause-bar); color: var(--pause-bar-ink); border-bottom: 1px solid var(--gold); font-weight: 800;
+}
+.pause-banner .pb-what { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.pause-banner .pb-ic { font-size: 11px; letter-spacing: 1px; }
+.pause-banner small { font-size: 13px; font-weight: 600; color: var(--pause-bar-muted); }
+.pause-banner .pb-count { font-size: 20px; font-variant-numeric: tabular-nums; flex: none; }
+/* Ikona ❚❚, slovo Pauza a odpočet zlatě (27. 11. 2026, *rozhodnutí uživatele*); na světlé liště „starozlatá“, na zlaté beze změny. */
+.pause-banner .pb-ic, .pause-banner .pb-word, .pause-banner .pb-count { color: var(--gold); }
+.pause-banner.pre .pb-ic, .pause-banner.pre .pb-word { color: var(--felt); }
+.pause-banner.soon .pb-ic, .pause-banner.soon .pb-word, .pause-banner.soon .pb-count { color: inherit; }
+.pause-banner.soon { background: var(--gold); color: var(--gold-ink); }
+.pause-banner.soon small { color: var(--gold-ink); }
+.pause-banner.pre {
+  color: var(--ink); border-bottom: 1px solid var(--line-strong); font-weight: 700;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--k-pause) 10%, transparent) 0 6px, transparent 6px 12px), var(--surface);
+}
+.pause-banner.pre small { color: var(--muted); }
 .update-banner { background: var(--felt-soft); color: var(--ink); border-bottom: 1px solid var(--felt); padding: 8px 24px; font-weight: 600; }
 .update-banner .banner-ok { background: var(--action); color: var(--action-ink); border-color: var(--action-edge); min-height: 30px; padding: 0 12px; margin-left: 8px; }
 .load-error { padding: 24px 0; }
@@ -406,6 +428,11 @@ details.disciplines[open] > summary::before { content: '▾'; }
 /* Odehraná kola sbalená do jednoho řádku (jen během tréninku) */
 button.fold-toggle { background: none; border: 0; padding: 0; min-height: 0; color: var(--ink); font: inherit; font-weight: 800; text-align: left; cursor: pointer; display: inline-flex; gap: 8px; align-items: baseline; white-space: nowrap; }
 .plan tr.done-fold > td { padding-top: 12px; padding-bottom: 12px; }
+/* Výsledek simulace ligy pod sbalenými koly (30. 11. 2026). */
+.fold-league { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.fold-league b { color: var(--ink); }
+.lg-result { margin: 8px 0 0; font-size: 14px; }
+.lg-seg { white-space: nowrap; }
 button.fold-toggle span { color: var(--muted); font-weight: 600; font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
 .plan td.cell-done .cell-names::before, button.round-table.cell-done .cell-names::before { content: '✓ '; color: var(--felt); font-weight: 800; }
 .plan td.cell-done { color: var(--muted); }
@@ -512,6 +539,17 @@ details.help > .help-item { max-width: 90ch; }
 details.help > .help-item + .help-item { margin-top: 8px; }
 .help-item h4 { margin: 0 0 2px; font-size: 13px; font-weight: 700; }
 .help-item p { margin: 0 0 3px; }
+/* Tahák (27. 11. 2026): krátké řádky s ikonou, doplněk odsazený pod předchozím. */
+.tips { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; max-width: 64ch; }
+.tips > li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 9px; align-items: start; font-size: 14.5px; line-height: 1.4; }
+.tips > li.tip-sub { display: block; padding-left: 31px; margin-top: -2px; font-size: 13.5px; color: var(--muted); }
+.ti { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12.5px; font-weight: 800; line-height: 1; }
+.ti svg { width: 8px; height: 9px; fill: currentColor; margin-left: 2px; }
+.ti-go { background: var(--ink); color: var(--surface); }
+.ti-ok { background: color-mix(in srgb, var(--good) 20%, var(--surface)); color: var(--good); }
+.ti-warn { background: var(--warn-soft); color: var(--warn); }
+.ti-swap { background: var(--side-b-soft); color: var(--ink); }
+.ti-rec { background: var(--felt-soft); color: var(--felt); }
 .k { font-weight: 600; color: var(--muted); }
 
 /* Výsledek zápasu */
@@ -580,7 +618,8 @@ tr.clickable:hover td { background: var(--felt-soft); }
   .main-nav .nav-brand-mobile .brand-mark { width: 22px; height: 22px; }
   .main-nav button { border-bottom: 0; border-top: 3px solid transparent; }
   .main-nav button.active { border-top-color: var(--action-edge); }
-  .save-banner { top: 0; }
+  .save-banner, .pause-banner { top: 0; }
+  .pause-banner { padding: 8px 16px; }
   .plan { min-width: 760px; }
   .solo-grid { grid-template-columns: 1fr; }
 }
@@ -624,7 +663,7 @@ input:disabled { background: var(--bg); color: var(--muted); border-color: var(-
   .main-nav .nav-user button.link { min-height: 44px; padding: 0 10px; }
   /* Obsah začíná pod horní lištou. Bez toho by lišty „Neuloženo“ a „Nová verze“ zůstaly schované za ní. */
   body:has(.main-nav .nav-user) { padding-top: var(--top-h); }
-  body:has(.main-nav .nav-user) .save-banner { top: var(--top-h); }
+  body:has(.main-nav .nav-user) .save-banner, body:has(.main-nav .nav-user) .pause-banner { top: var(--top-h); }
   .auth-page { padding-top: 32px; }
 }
 
@@ -661,6 +700,9 @@ button.mirror-loss {
 }
 button.mirror-loss b { font-size: 22px; margin-left: 6px; vertical-align: -2px; }
 button.mirror-loss:active:not(:disabled) { background: var(--warn-soft); }
+/* 2ball: dva body jedním ťuknutím (30. 11. 2026). */
+button.mirror-two { min-height: 52px; border: 2px solid var(--side-fill); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 20px; font-weight: 800; }
+button.mirror-two:active:not(:disabled) { background: var(--side-fill); color: var(--side-ink); }
 button.mirror-minus { min-height: 40px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 8px; font-weight: 600; }
 .mirror-done {
   margin: 0; padding: 8px 12px; border-radius: 8px;
@@ -747,11 +789,25 @@ button.help-ic[aria-expanded='true'] { color: var(--felt); background: none; }
 /* Karta Další kolo jako karta kola (19. 11. 2026): čárkovaný rám v barvě druhu kola – na řadě plně, čeká světle. */
 .round-card.next-bar { margin: 8px 0 0; border: 2px dashed var(--dc, var(--gold)); }
 .round-card.next-bar.wait { border-color: color-mix(in srgb, var(--dc, var(--gold)) 35%, transparent); }
-.next-bar .next-k { display: block; padding: 8px 12px 0; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.next-bar .next-k { display: block; padding: 8px 12px 0; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--felt); }
 .next-bar .tile-head { padding-top: 2px; }
 .next-bar .my-rule { display: none; }
 .next-bar .c-state.wait { font-weight: 600; }
 .next-bar .c-state .count { font-size: 18px; font-weight: 800; }
+/* Kolo na řadě (27. 11. 2026, *rozhodnutí uživatele*): v proužku „● Na řadě · stůl N“ hlavní tlačítko appky
+   (zlatá výplň, výchozí `button`) Otevřít ›; celá karta je klikací. Stejné Otevřít i u pauzy v kartě Další. */
+.round-card.next-bar.ready { cursor: pointer; }
+.round-card.next-bar.ready:hover { border-style: solid; }
+.next-bar .c-state:has(.c-go) { padding: 5px 5px 5px 10px; }
+.c-state button.c-go { min-height: 36px; padding: 0 14px; font-size: 15px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.c-state button.c-go span { font-size: 20px; line-height: 1; margin-top: -2px; }
+/* Běžící pauza na ose Moje hry (27. 11. 2026): vyšší šrafovaný dílek jako aktuální kolo. */
+.pz { position: relative; }
+.pz.live { height: 10px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--k-pause) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1.5px var(--k-pause); }
+.pz.cur::before {
+  content: ''; position: absolute; left: 50%; top: -8px; transform: translateX(-50%);
+  border: 5px solid transparent; border-top: 6px solid var(--ink); border-bottom: 0;
+}
 .my-zone { display: grid; gap: 8px; margin-top: 8px; }
 .my-zone > .big-action { min-height: 46px; border-radius: 10px; font-size: 16px; font-weight: 800; background: var(--gold); color: var(--gold-ink); border: 0; }
 .my-zone > .note { margin: 0; text-align: center; }
@@ -833,7 +889,8 @@ button.big { min-height: 52px; border-radius: 12px; font-size: 18px; font-weight
 .round-card.st-done .table-no b { color: var(--muted); }
 .tile-row .cell-score { float: right; margin: 0 0 0 8px; font-size: 14px; }
 .tile-entry { border-top: 1px solid var(--line); padding: 8px 10px 10px; }
-.round-cards .done-fold { display: flex; align-items: center; min-height: 34px; }
+.round-cards .done-fold { display: flex; flex-wrap: wrap; align-items: center; min-height: 34px; }
+.round-cards .done-fold .fold-league { flex-basis: 100%; }
 /* Telefon: linka vlevo od karet; mezera mezi kartami (8px) je součástí linky nad uzlem */
 .round-cards.has-rail { padding-left: 28px; }
 .round-cards.has-rail > .rail, .round-cards.has-rail > .rail-line { position: relative; overflow: visible; --rail-mid: 26px; }
@@ -915,9 +972,15 @@ td.rank { width: 1%; white-space: nowrap; }
 .wrap tr.top-1 .player-link { font-weight: 800; }
 
 /* Hranice pořadí (3 tréninky): čárkovaná čára v tabulce, pod ní šedě s tečkami postupu; vysvětlení jednou pod obdobím. */
-.wrap tr.cutoff td { padding: 0; height: 0; border-top: 2px dashed var(--control); border-bottom: 0; }
+/* Čára jako jeden vzor přes celou šířku, ne čárkovaný okraj buňky: Chrome sloučený okraj kreslí po sloupcích a čárky
+   pak na hranách sloupců „skáčou“ (27. 11. 2026). Řádek nad čarou bez vlastní linky – čára ji nahrazuje. */
+.wrap tr.cutoff td {
+  padding: 0; height: 2px; font-size: 0; line-height: 0; border: 0;
+  background: repeating-linear-gradient(90deg, var(--control) 0 6px, transparent 6px 11px);
+}
+.wrap tr:has(+ tr.cutoff) td { border-bottom: 0; }
 /* Nikdo nad čarou (všichni mají málo dat): čára hned pod záhlavím by nic neoddělovala – skrýt. */
-.wrap tr.cutoff:first-child td { border-top: 0; }
+.wrap tr.cutoff:first-child td { background: none; }
 .wrap tr.low-data .player-link { color: var(--muted); }
 /* Rozdíl +/− barevně i pod čarou, jako v souhrnu tréninku (19. 11. 2026, *rozhodnutí uživatele*). */
 .low-data td.pos { color: var(--felt); }
@@ -976,6 +1039,7 @@ button.pick-chip:disabled { opacity: 1; color: var(--line-strong); }
 .side-b button.pick-chip[aria-pressed='true'] { background: var(--side-b); color: var(--side-b-ink); font-weight: 700; }
 .picker button.pick-chip[aria-pressed='true']:disabled { opacity: 0.7; }
 /* Stupnice ztrát je šedá; červený je jen zvolený počet (a popisek „ztráty“). */
+button.pick-chip.two { width: auto; padding: 0 6px; font-weight: 700; border: 1px solid var(--line-strong); }
 button.pick-chip.loss { width: 22px; height: 22px; font-size: 13px; color: var(--muted); }
 .pick-losses { gap: 0; }
 button.pick-chip.loss[aria-pressed='true'] { background: var(--warn) !important; color: var(--warn-ink) !important; }
@@ -1153,6 +1217,8 @@ button.icon-btn:hover { color: var(--ink); background: var(--line); }
 .sim-table tr.sim-total td:first-child { text-align: right; }
 @media (max-width: 560px) {
   /* Telefon: domácí a hosté pod sebou, legy pod hrami, bez sloupce Stav – bez posouvání do strany. */
+  /* Štítek „hraje se“ v úzkém sloupci Body se zalomí, ať se neořízne (30. 11. 2026). */
+  .sim-live { white-space: normal; padding: 1px 4px; line-height: 1.15; text-align: center; border-radius: 8px; }
   .sim-table { table-layout: fixed; }
   .sim-table th:nth-child(3) { width: 86px; }
   .sim-table th:nth-child(4) { width: 44px; }
@@ -1166,6 +1232,73 @@ button.icon-btn:hover { color: var(--ink); background: var(--line); }
   .sim-legs { gap: 0 6px; font-size: 12px; }
   /* Stav skrytý: v pevném rozvržení musí mít nulovou šířku (display: none by místo dál držel). */
   .wrap .sim-table tr:not(.sim-wave) > :last-child { width: 0; padding: 0; font-size: 0; overflow: hidden; }
+}
+/* Simulace ligy jako ligový zápis (30. 11. 2026, návrh „Zápis o utkání“): na telefonu se tabulka posouvá ve vlastním kontejneru. */
+.lg-sheet { max-width: 760px; }
+.summary .lg-sheet .wrap { max-width: none; }
+.lg-sh-team { display: grid; gap: 1px; min-width: 0; }
+.lg-sh-team.b { text-align: right; justify-items: end; }
+.lg-sh-team .sim-k { text-transform: none; letter-spacing: 0; font-size: 11.5px; font-weight: 600; }
+.lg-sh-keys { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.lg-sheet table { width: 100%; min-width: 560px; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13.5px; border: 0; }
+.wrap .lg-sheet table th, .lg-sheet .wrap th { font-size: 11.5px; color: var(--muted); font-weight: 600; text-align: left; padding: 5px 8px; }
+.lg-sheet .wrap td { padding: 5px 8px; vertical-align: middle; }
+.lg-sheet th.home, .lg-sheet td.home { text-align: right; }
+.lg-sheet th.n, .lg-sheet td.n { text-align: center; }
+.lg-sheet .lg-no { width: 72px; }
+.lg-sheet .lg-no b { display: block; font-size: 15px; }
+.lg-sheet .lg-no span { display: block; font-size: 11px; color: var(--muted); }
+.lg-sheet .sim-c { width: 12px; text-align: center; }
+.lg-sheet sub { font-size: 10.5px; color: var(--muted); vertical-align: 0; margin-inline: 4px; }
+.lg-sheet .win { font-weight: 800; }
+.lg-sheet .win.a { box-shadow: inset 0 -2px 0 var(--gold); }
+.lg-sheet .win.b { box-shadow: inset 0 -2px 0 var(--side-b); }
+.lg-sheet tr.pending td.who { color: var(--muted); font-style: italic; }
+.lg-sh-legs { display: block; font-size: 11.5px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.lg-sheet td.lg-st { width: 1%; }
+.lg-sheet tr.lg-phase td { background: var(--bg); color: var(--muted); font-size: 11.5px; font-weight: 700; padding-top: 3px; padding-bottom: 3px; }
+.lg-sheet tr.lg-phase td span { font-weight: 500; }
+.lg-sheet tr.sim-total td { background: var(--felt-soft); color: var(--ink); font-weight: 800; font-size: 16px; border-top: 2px solid var(--ink); border-bottom: 0; padding-top: 7px; padding-bottom: 7px; }
+.lg-sheet tr.sim-total td:first-child { text-align: right; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+.lg-chip { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.lg-chip.play { background: var(--felt-soft); color: var(--felt); }
+.lg-chip.write { background: color-mix(in srgb, var(--k-sim) 14%, var(--surface)); color: var(--k-sim); }
+.lg-chip.wait { background: var(--bg); color: var(--muted); }
+.lg-chip.done { background: color-mix(in srgb, var(--good) 12%, var(--surface)); color: var(--good); }
+@media (max-width: 560px) {
+  .lg-sheet .sim-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .lg-sheet .sim-big { grid-column: 1 / -1; grid-row: 2; }
+}
+/* Simulace ligy v Rozpisu (30. 11. 2026, návrh „Týmy a kapitáni“): týmy s kapitány, zápis za kapitány, úprava týmů. */
+.league-panel { display: grid; gap: 10px; max-width: 760px; }
+.league-panel > .note { margin: 0; }
+.lg-teams { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.lg-team { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-width: 0; }
+.lg-team-h { display: flex; align-items: center; gap: 8px; }
+.lg-role { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.lg-team h3 { margin: 0; font-size: 15px; font-weight: 800; }
+.lg-team ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13.5px; }
+.lg-team li { display: inline-flex; align-items: center; gap: 4px; }
+.lg-cap { font-size: 10.5px; font-weight: 800; line-height: 1.4; border-radius: 4px; padding: 0 5px; background: var(--gold); color: var(--gold-ink); }
+.lg-team.b .lg-cap { background: var(--side-b); color: var(--side-b-ink); }
+button.lg-edit-btn { justify-self: start; }
+.lg-write { display: grid; gap: 8px; }
+.lg-write-h { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.lg-write-for { display: flex; flex-wrap: wrap; gap: 6px; }
+.lg-write-for button[aria-pressed='true'] { border-color: var(--k-sim); background: color-mix(in srgb, var(--k-sim) 10%, var(--surface)); }
+.league-panel .league-card { max-width: 520px; }
+.lg-edit { display: grid; gap: 8px; }
+.lg-edit .note { margin: 0; }
+.lg-edit-team { margin: 0; padding: 6px 12px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
+.lg-edit-team legend { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 4px; }
+.lg-edit-team ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lg-edit-team li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 14px; }
+.lg-edit-team label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.lg-edit .actions-row { margin: 0; }
+td .lg-chip, .tile-sub .lg-chip { margin-top: 3px; }
+.c-block .lg-chip { display: table; }
+@media (max-width: 560px) {
+  .lg-teams { grid-template-columns: minmax(0, 1fr); }
 }
 .wizard-steps { list-style: none; margin: 0 0 14px; padding: 0; display: flex; }
 .wizard-steps li { flex: 1; border-bottom: 3px solid var(--line); }
@@ -1532,10 +1665,6 @@ button.dp-tag.hit { color: var(--c); font-weight: 700; }
 
 .dp-detail { padding: 2px 8px 16px 20px; }
 .dp-detail h4 { margin: 12px 0 6px; font-size: 13px; }
-.dp-help { display: grid; grid-template-columns: 92px minmax(0, 75ch); gap: 6px 14px; margin: 0; font-size: 14px; }
-.dp-help > div { display: contents; }
-.dp-help dt { font-weight: 600; color: var(--muted); font-size: 13px; padding-top: 1px; }
-.dp-help dd { margin: 0; }
 .dp-facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .dp-facts span { font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; color: var(--muted); }
 button.dp-edit { margin-top: 12px; min-height: 30px; font-size: 13px; }
@@ -1555,9 +1684,12 @@ button.dp-edit { margin-top: 12px; min-height: 30px; font-size: 13px; }
 .dp-pick { display: grid; gap: 6px; padding-top: 4px; }
 .dp-pick-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .dp-pick-title { width: 70px; font-size: 12px; color: var(--muted); }
-.dp-help-field { display: grid; gap: 2px; margin-bottom: 10px; }
-.dp-help-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
-.dp-help-field textarea { width: 100%; max-width: 75ch; border: 1px solid var(--control); border-radius: 6px; padding: 6px 8px; background: var(--surface); font-size: 14px; line-height: 1.45; resize: vertical; }
+.dp-tips-edit { display: grid; gap: 6px; max-width: 760px; }
+.dp-tips-edit > .note { margin: 6px 0 2px; }
+.dp-tip-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto auto auto; gap: 6px; }
+.dp-tip-row input, .dp-tip-row select { width: 100%; min-width: 0; }
+.dp-tips-edit > button.link { justify-self: start; }
+.dp-tips-preview { margin-top: 6px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 8px; }
 
 .dp-skills-editor { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px 4px; margin-top: 12px; }
 .dp-skills-editor h2 { margin: 0; font-size: 16px; }
@@ -1579,8 +1711,8 @@ button.dp-edit { margin-top: 12px; min-height: 30px; font-size: 13px; }
   .dp-head > .dp-opt { display: none; }
   .dp-opt-inline { display: inline-block; }
   .dp-detail { padding-left: 4px; padding-right: 2px; }
-  .dp-help { grid-template-columns: 1fr; gap: 0; }
-  .dp-help dt { margin-top: 8px; }
+  .dp-tip-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .dp-tip-row input { grid-column: 1 / -1; grid-row: 2; }
   .dp-editor { padding: 12px; }
   .dp-editor-grid { grid-template-columns: 1fr; gap: 4px; }
   .dp-editor-grid > label, .dp-editor-label { padding-top: 10px; }
@@ -1629,9 +1761,12 @@ button.tpl-tab.add { color: var(--felt); }
 .tpl-sec h3 { margin: 0; padding-bottom: 5px; border-bottom: 1px solid var(--line-strong); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .tpl-sec h3 i { width: 9px; height: 9px; border-radius: 2px; }
 /* Druh disciplíny v časovém pruhu (12. 11. 2026 znovu barevně): cvičení modře, zápasy zeleně, simulace fialově. */
-:root { --k-drill: #2d5fa8; --k-match: #2f7d57; --k-sim: #8a4fb8; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; } }
-:root[data-theme='dark'] { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; }
+:root { --k-drill: #2d5fa8; --k-match: #2f7d57; --k-sim: #8a4fb8; --k-pause: #3a3936; }
+/* Lišta běžící pauzy (27. 11. 2026): vlastní teplý grafit v obou režimech – zlatá na něm 5,2 / 5,9 : 1, bílá 11,5 : 1
+   (dřív barva soupeřovy strany, v tmavém režimu #666a74 se zlatou jen 2,75 : 1). */
+:root { --pause-bar: #3a3936; --pause-bar-ink: #ffffff; --pause-bar-muted: #d6d3cb; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; --k-pause: #c9ccd2; } }
+:root[data-theme='dark'] { --k-drill: #6f9be0; --k-match: #4fae80; --k-sim: #b98ae6; --k-pause: #c9ccd2; }
 .tpl-sec h3 i.k-drill, .tt-strip.k-drill { background: var(--k-drill); }
 .tpl-sec h3 i.k-match, .tt-strip.k-match { background: var(--k-match); }
 .tpl-sec h3 i.k-sim, .tt-strip.k-sim { background: var(--k-sim); }
@@ -2154,6 +2289,9 @@ a.brand-version:hover { color: var(--ink); border-color: var(--line-strong); }
 .pn-body ul { margin: 0; padding-left: 18px; }
 .pn-body li { margin: 5px 0; line-height: 1.55; }
 .pn-body li::marker { color: var(--gold); }
+/* Část jen pro adminy (30. 11. 2026): čárkovaně jako štítek pohledu „jako“ – vidí ji jen admin. */
+.pn-admin { margin-top: 16px; padding: 2px 0 2px 12px; border-left: 2px dashed var(--line-strong); }
+.pn-admin h3 { margin-top: 8px; }
 button.pn-more { background: none; border: 0; padding: 0; min-height: 0; margin-top: 8px; color: var(--felt); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 button.pn-more:hover { color: var(--ink); }
 .pn-public { max-width: 760px; }
@@ -2438,3 +2576,98 @@ button.pl-more:hover, button.pl-more:focus-visible { background: var(--bg); colo
   .main-nav button.viewas-chip { position: relative; }
   .main-nav button.viewas-chip::after { content: ''; position: absolute; inset: -7px -2px; }
 }
+
+/* Zobrazit jako hráč… (30. 11. 2026): položka se jménem, výběr hráče v menu (hledání + seznam, posouvá se uvnitř). */
+.acct-menu button.acct-viewas-player { gap: 8px; white-space: nowrap; }
+.acct-who.long { flex-wrap: wrap; }
+.acct-viewas-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 700; color: var(--ink); padding: 2px 8px; border-radius: 999px; border: 1px dashed var(--line-strong); }
+.acct-picker { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.acct-picker-head { display: flex; align-items: center; gap: 4px; }
+.acct-menu button.acct-back { width: 40px; flex: none; justify-content: center; font-size: 20px; padding: 4px; }
+.acct-picker-title { font-size: 13px; font-weight: 800; }
+.acct-search { width: 100%; box-sizing: border-box; min-height: 36px; padding: 6px 10px; font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.acct-picker-list { display: flex; flex-direction: column; max-height: min(320px, 50vh); overflow-y: auto; overscroll-behavior: contain; }
+.acct-picker-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.acct-picker-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-menu .acct-picker-list button[aria-checked='true'] { background: var(--bg); box-shadow: inset 3px 0 0 var(--ink); }
+.acct-picker-tag { flex: none; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.acct-picker-empty { padding: 10px; font-size: 13px; color: var(--muted); }
+.viewas-player .viewas-label { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 767px) {
+  .acct-search { min-height: 44px; font-size: 16px; }
+  .acct-picker-list { max-height: 50vh; }
+  .viewas-player .viewas-label { max-width: 12ch; }
+  /* Na telefonu nese jméno štítek „Jako …“; účet jen s fotkou, ať se lišta vejde (logo nevyjede mimo). */
+  .main-nav .nav-user:has(.viewas-player) .acct-name { display: none; }
+}
+
+/* ── Simulace ligy (30. 11. 2026): zápis kapitána a penalty v Moje hry ── */
+.league-card {
+  display: grid; gap: 10px; min-width: 0; padding: 12px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--k-sim);
+}
+.league-card p { margin: 0; }
+.lg-kicker { font-size: 12px; font-weight: 700; color: var(--muted); }
+.lg-big { font-size: 18px; font-weight: 800; line-height: 1.25; }
+.lg-state { font-size: 13px; font-weight: 700; padding: 8px 10px; border-radius: 8px; background: var(--felt-soft); color: var(--felt); }
+.lg-state.wait { background: var(--bg); color: var(--ink); font-weight: 600; }
+.lg-state.go { background: color-mix(in srgb, var(--good) 12%, var(--surface)); color: var(--good); }
+.lg-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button.lg-opt {
+  display: grid; gap: 2px; justify-items: start; text-align: left; min-height: 64px; padding: 10px 12px; border-radius: 10px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong);
+}
+button.lg-opt b { font-size: 15px; }
+button.lg-opt span { font-size: 12px; color: var(--muted); font-weight: 500; }
+button.lg-opt[aria-pressed='true'] { border: 2px solid var(--k-sim); background: color-mix(in srgb, var(--k-sim) 10%, var(--surface)); }
+button.lg-go { min-height: 46px; border-radius: 10px; font-size: 16px; font-weight: 800; }
+.lg-slots { display: grid; gap: 6px; }
+.lg-slot { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lg-slot select { flex: 1 1 auto; min-width: 0; min-height: 40px; }
+.lg-slot select.empty { color: var(--muted); }
+.lg-key, .lg-ord {
+  flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px;
+  font-size: 13px; font-weight: 800; background: var(--gold); color: var(--gold-ink);
+}
+.lg-key.b { background: var(--side-b); color: var(--side-b-ink); }
+.lg-ord { background: var(--bg); color: var(--ink); }
+.lg-was { flex: none; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.lg-subs { font-size: 12.5px; color: var(--muted); }
+.lg-pairs { margin: 0; padding: 8px 10px; list-style: none; display: grid; gap: 3px; font-size: 13px; border-radius: 8px; background: var(--bg); }
+.lg-match { display: grid; gap: 6px; }
+.lg-match-h { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 700; }
+.lg-match-h span + span { color: var(--muted); font-weight: 600; }
+.lg-locked { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--bg); color: var(--muted); font-size: 13px; }
+.lg-locked b { color: var(--ink); }
+.lg-locked .lg-key { width: 22px; height: 22px; font-size: 11px; opacity: .6; }
+.lg-row { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.lg-checks { display: grid; gap: 4px; font-size: 13px; }
+.lg-checks > div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--bg); }
+.lg-checks .ok { color: var(--good); font-weight: 700; }
+.lg-coin { display: flex; align-items: center; gap: 12px; }
+.lg-coin-face {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--gold); color: var(--gold-ink); font-size: 11px; font-weight: 800; letter-spacing: .05em;
+}
+.lg-legs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.lg-leg { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.lg-leg b { font-size: 17px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lg-leg.cur { border: 2px solid var(--k-sim); }
+.lg-leg.win-home { background: var(--felt-soft); border-color: var(--gold); }
+.lg-leg.win-guest { background: var(--side-b-soft); border-color: var(--side-b); }
+.lg-vs { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
+.lg-vs li { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--bg); }
+.lg-vs li > span:last-child { text-align: right; }
+.lg-vs .mid { color: var(--muted); }
+.lg-shots { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 13px; }
+.lg-shots li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 6px; background: var(--bg); }
+.lg-shots .n { color: var(--muted); font-weight: 700; }
+.lg-shots .mk { font-weight: 800; }
+.lg-shots .mk.g { color: var(--good); }
+.lg-shots .mk.x { color: var(--warn); }
+.lg-next { font-size: 15px; }
+/* Zrcadlo penalt: polovina střelce, Gól a Vedle vedle sebe (na 380 px dva sloupce po ~150 px). */
+.pen-tap { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pen-tap button.mirror-goal { min-height: 120px; font-size: 22px; font-weight: 800; }
+.pen-tap button.drill-fail { min-height: 120px; font-size: 16px; }
+.my-table > .league-card { margin-top: 8px; }

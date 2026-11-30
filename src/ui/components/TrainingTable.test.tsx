@@ -2,7 +2,10 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { memoryRepository } from '../../storage/memoryRepository';
-import type { Mode, Player, TableCount, Training } from '../../domain/types';
+import type { LeagueSetup, Mode, Player, TableCount, Training } from '../../domain/types';
+import { leagueTeams, lineupKey } from '../../domain/league';
+import type { Viewer } from '../../domain/my';
+import { LeaguePanel } from './LeaguePanel';
 import { openSettings, openTeams, saveSettings } from '../../test/wizard';
 import { buildSchedule } from '../../domain/schedule';
 import { queueOf, TRAINING_ITEM } from '../../domain/queue';
@@ -235,12 +238,9 @@ describe('tabulka tréninku', () => {
     entry = screen.getByRole('group', { name: '1. kolo, stůl 1' }).closest<HTMLElement>('.block-entry')!;
     help = entry.querySelector<HTMLDetailsElement>('details.help')!;
     expect(help.open).toBe(false);
-    expect(help.querySelector('summary')).toHaveTextContent('Nápověda: Normální leg, každý gól se počítá, role rozhodčího');
-    expect([...help.querySelectorAll('.help-item h4')].map((h) => h.textContent)).toEqual([
-      'Normální leg',
-      'Každý gól se počítá',
-      'Role rozhodčího',
-    ]);
+    // obecná pravidla u kola nejsou (27. 11. 2026), jsou na stránce Disciplíny
+    expect(help.querySelector('summary')).toHaveTextContent(/^Nápověda: Normální leg$/);
+    expect([...help.querySelectorAll('.help-item h4')].map((h) => h.textContent)).toEqual(['Normální leg']);
     expect(entry.querySelectorAll('details')).toHaveLength(1);
   });
 
@@ -314,7 +314,7 @@ it('otazník u názvu kola rozbalí nápovědu pod řádkem kola (19. 11. 2026)'
   expect(box.closest('tr')!.previousElementSibling).toBe(rowOf('1. kolo'));
 });
 
-it('nápověda kola ukazuje, co disciplína trénuje (štítky)', async () => {
+it('nápověda kola je tahák disciplíny, bez štítků „Trénuje“ (27. 11. 2026)', async () => {
   const user = userEvent.setup();
   const t = { ...training(8, 'team', 4), format: 'custom' as const, plan: { penaltyKeeper: 2 } };
   window.location.hash = '#/trainings/t1';
@@ -323,7 +323,9 @@ it('nápověda kola ukazuje, co disciplína trénuje (štítky)', async () => {
   const r1 = screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. kolo, stůl 1$/ });
   if (r1.getAttribute('aria-expanded') !== 'true') await user.click(r1); // bývá rozbalené jako výchozí
   const help = document.querySelector<HTMLDetailsElement>('details.help')!;
-  expect(within(help).getByRole('list', { name: 'Trénuje' })).toHaveTextContent('Střela z trojkyObranaČtení soupeře');
+  expect(help.querySelector('summary')).toHaveTextContent(/^Nápověda: Penalta z místa proti brankáři$/);
+  expect(within(help).getByRole('list', { name: 'Tahák' })).toHaveTextContent('Nastav míč na trojce → 3 dotyky → střela z místa.');
+  expect(within(help).queryByRole('list', { name: 'Trénuje' })).toBeNull();
 });
 
 describe('BO formát v klubovém tréninku (12. 11. 2026)', () => {
@@ -375,5 +377,130 @@ describe('BO formát v klubovém tréninku (12. 11. 2026)', () => {
       expect(mine).toHaveLength(3);
       expect(mine[1]).toMatch(/#2$/);
     });
+  });
+});
+
+describe('Rozpis – simulace ligy (30. 11. 2026)', () => {
+  const ps = players(8);
+  const ids = ps.map((p) => p.id);
+  const { first, second } = leagueTeams(ids);
+  const setup: LeagueSetup = { length: 'short', home: first, guest: second, homeCaptain: first[0], guestCaptain: second[0], at: 1 };
+  const nameOf = (id: string) => ps.find((p) => p.id === id)!.name;
+  const names = Object.fromEntries(ps.map((p) => [p.id, p.name]));
+  const league = (over: Partial<Training> = {}): Training => ({
+    id: 't1', date: '2026-10-31', startTime: '18:00', mode: 'team', tables: 2, attendees: ids, scores: {}, soloResults: {},
+    simSplit: 'performance', simTeams: null, format: 'custom', durationMin: 40, plan: { simShort: 1 }, lockedRounds: [],
+    createdBy: 'org', league: setup, lineups: {}, ...over,
+  });
+  const actions = () => ({ saveLineup: vi.fn(), tapPenalty: vi.fn(), undoPenalty: vi.fn(), setPenaltyFirst: vi.fn(), setLeagueTeams: vi.fn() });
+  const panel = (t: Training, viewer: Viewer, a = actions()) => {
+    const r = render(<LeaguePanel training={t} schedule={buildSchedule(t)} names={names} viewer={viewer} actions={a} />);
+    return { a, ...r };
+  };
+  const organizer: Viewer = { playerId: 'org', isAdmin: false, isOrganizer: true };
+
+  beforeEach(() => {
+    window.location.hash = '#/trainings/t1';
+  });
+
+  it('admin v Rozpisu potvrdí sestavu za kapitána hostů; po prvním potvrzení zmizí „Upravit týmy“', async () => {
+    const user = userEvent.setup();
+    const repo = memoryRepository({ players: ps, trainings: [league()] });
+    render(<App repo={repo} />);
+    const box = await screen.findByRole('region', { name: 'Simulace ligy' });
+    expect(within(box).getByText(`Tým ${nameOf(first[0])}`)).toBeInTheDocument();
+    expect(within(box).getByText(`Tým ${nameOf(second[0])}`)).toBeInTheDocument();
+    expect(screen.queryByText(/Tým A:/)).toBeNull(); // stará řádka týmů simulace ne
+    const phaseRow = (label: string) => [...screen.getByRole('table', { name: 'Rozpis tréninku' }).querySelectorAll('tr')].find((r) => r.querySelector('.c-block')?.textContent?.replace(/\u00a0/g, ' ').includes(label))!;
+    expect(within(phaseRow('Zápasy 1–2')).getByText('Píšou hosté')).toBeInTheDocument();
+    expect(within(phaseRow('Zápasy 3–4')).getByText('Zápis před fází')).toBeInTheDocument();
+    expect(within(box).getByRole('button', { name: 'Upravit týmy' })).toBeInTheDocument();
+    await user.click(within(box).getByRole('button', { name: 'Zapsat za hosty' }));
+    for (let k = 1; k <= 4; k++) await user.selectOptions(within(box).getByRole('combobox', { name: `Klíč ${k}` }), second[k - 1]);
+    await user.click(within(box).getByRole('button', { name: 'Potvrdit zápis' }));
+    await vi.waitFor(() => expect(repo.snapshot().trainings[0].lineups?.[lineupKey('1-2', 'guest')]?.confirmedAt).toBeTypeOf('number'));
+    expect(repo.snapshot().trainings[0].lineups?.[lineupKey('1-2', 'guest')]?.keys).toEqual(second.slice(0, 4));
+    expect(within(box).queryByRole('button', { name: 'Upravit týmy' })).toBeNull();
+    expect(within(phaseRow('Zápasy 1–2')).getByText('Píšou domácí')).toBeInTheDocument();
+  });
+
+  it('organizátor: „Zapsat za domácí“ jen čeká na hosty; za hosty potvrdí zápis přes saveLineup', async () => {
+    const user = userEvent.setup();
+    const { a } = panel(league(), organizer);
+    await user.click(screen.getByRole('button', { name: 'Zapsat za domácí' }));
+    expect(screen.getByText('Čeká se na zápis hostů')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Zapsat za hosty' }));
+    for (let k = 1; k <= 4; k++) await user.selectOptions(screen.getByRole('combobox', { name: `Klíč ${k}` }), second[k - 1]);
+    await user.click(screen.getByRole('button', { name: 'Potvrdit zápis' }));
+    expect(a.saveLineup).toHaveBeenCalledWith('t1', '1-2', 'guest', { keys: second.slice(0, 4) }, true);
+  });
+
+  it('organizátor upraví týmy (přesun hráče, kapitán) do prvního potvrzení', async () => {
+    const user = userEvent.setup();
+    const { a } = panel(league(), organizer);
+    await user.click(screen.getByRole('button', { name: 'Upravit týmy' }));
+    const moved = first.at(-1)!;
+    await user.click(screen.getByRole('button', { name: `Přesunout ${nameOf(moved)} k hostům` }));
+    await user.click(screen.getByRole('radio', { name: `Kapitán hostů: ${nameOf(second[1])}` }));
+    await user.click(screen.getByRole('button', { name: 'Uložit týmy' }));
+    expect(a.setLeagueTeams).toHaveBeenCalledWith('t1', {
+      ...setup,
+      home: first.slice(0, -1),
+      guest: [...second, moved],
+      guestCaptain: second[1],
+    });
+  });
+
+  it('úprava týmů: tým s méně než 2 hráči nejde uložit', async () => {
+    const user = userEvent.setup();
+    const small = leagueTeams(ids.slice(0, 4));
+    const t = league({ attendees: ids.slice(0, 4), league: { ...setup, home: small.first, guest: small.second, homeCaptain: small.first[0], guestCaptain: small.second[0] } });
+    const { a } = panel(t, organizer);
+    await user.click(screen.getByRole('button', { name: 'Upravit týmy' }));
+    await user.click(screen.getByRole('button', { name: `Přesunout ${nameOf(small.second[1])} k domácím` }));
+    await user.click(screen.getByRole('button', { name: 'Uložit týmy' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Každý tým potřebuje aspoň 2 hráče.');
+    expect(a.setLeagueTeams).not.toHaveBeenCalled();
+  });
+
+  it('úprava týmů (30. 11. 2026): hráč přesunutý zpět do týmu bez kapitána dostane pásku', async () => {
+    const user = userEvent.setup();
+    const small = leagueTeams(ids.slice(0, 4));
+    const t = league({ attendees: ids.slice(0, 4), league: { ...setup, home: small.first, guest: small.second, homeCaptain: small.first[0], guestCaptain: small.second[0] } });
+    const { a } = panel(t, organizer);
+    await user.click(screen.getByRole('button', { name: 'Upravit týmy' }));
+    // domácí celí k hostům → domácí bez kapitána; dva zpět → první z nich kapitán
+    for (const p of small.first) await user.click(screen.getByRole('button', { name: `Přesunout ${nameOf(p)} k hostům` }));
+    for (const p of small.first) await user.click(screen.getByRole('button', { name: `Přesunout ${nameOf(p)} k domácím` }));
+    expect(screen.getByRole('radio', { name: `Kapitán domácích: ${nameOf(small.first[0])}` })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Uložit týmy' }));
+    expect(a.setLeagueTeams).toHaveBeenCalledWith('t1', expect.objectContaining({ home: small.first, homeCaptain: small.first[0] }));
+  });
+
+  it('úprava týmů: kapitán mimo svůj tým (odešel) nejde uložit', async () => {
+    const user = userEvent.setup();
+    const { a } = panel(league({ attendees: ids.filter((p) => p !== first[0]) }), organizer);
+    await user.click(screen.getByRole('button', { name: 'Upravit týmy' }));
+    await user.click(screen.getByRole('button', { name: 'Uložit týmy' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Kapitán musí být ve svém týmu.');
+    expect(a.setLeagueTeams).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('radio', { name: `Kapitán domácích: ${nameOf(first[1])}` }));
+    await user.click(screen.getByRole('button', { name: 'Uložit týmy' }));
+    expect(a.setLeagueTeams).toHaveBeenCalledWith('t1', expect.objectContaining({ homeCaptain: first[1] }));
+  });
+
+  it('hráč jen čte: týmy s kapitány, bez zápisu a úprav', () => {
+    panel(league(), { playerId: first[2], isAdmin: false });
+    const box = screen.getByRole('region', { name: 'Simulace ligy' });
+    expect(within(box).getByText('Domácí')).toBeInTheDocument();
+    expect(within(box).getByText('Hosté')).toBeInTheDocument();
+    expect(within(box).queryByRole('button')).toBeNull();
+  });
+
+  it('před losem: náhled týmů a vysvětlení, kdy se losuje', () => {
+    panel(league({ league: null }), organizer);
+    const box = screen.getByRole('region', { name: 'Simulace ligy' });
+    expect(box).toHaveTextContent('Týmy, kapitáni a domácí se určí losem, až skončí všechna utkání před simulací.');
+    expect(within(box).queryByRole('button', { name: 'Upravit týmy' })).toBeNull();
   });
 });

@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { memoryRepository } from '../../storage/memoryRepository';
-import type { Player } from '../../domain/types';
+import type { Lineup, Player, Training } from '../../domain/types';
+import { leagueTeams, lineupKey } from '../../domain/league';
 import { discView, next } from '../../test/wizard';
 import { DEFAULT_CATALOG } from '../../test/fixtures';
 
@@ -57,11 +58,11 @@ describe('konfigurovatelný trénink v UI', () => {
   it('odškrtnutí disciplíny a +/− mění plán a čas', async () => {
     const { user } = await newTraining(8, 'disc');
     await discView(user, 'Kolo po kole');
-    expect(preview()).toHaveTextContent('1. vlna');
+    expect(preview()).toHaveTextContent('Zápasy 1–2');
     await discView(user, 'Plán disciplín');
-    await user.click(screen.getByRole('checkbox', { name: 'Simulace ligového kola' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Simulace ligy – zkrácená' }));
     await discView(user, 'Kolo po kole');
-    expect(preview()).not.toHaveTextContent('1. vlna');
+    expect(preview()).not.toHaveTextContent('Zápasy 1–2');
     const rows = within(preview()).getAllByRole('listitem').length;
     await discView(user, 'Plán disciplín');
     const before = screen.getByText(/^Naplánováno/).textContent;
@@ -83,42 +84,77 @@ describe('konfigurovatelný trénink v UI', () => {
     expect(screen.getByRole('button', { name: 'Upravit nastavení' })).toBeInTheDocument();
   });
 
-  it('první výsledek simulace zamkne kola i týmy jedním uložením', async () => {
-    const { user, repo } = await newTraining(8);
-    await user.click(screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. vlna, stůl 1$/ }));
-    fireEvent.click(screen.getByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 2' }));
+  /** Kolo zápasů a simulace ligy: los a sestavy fáze 1–2 potvrzené (místo zápisu kapitánů). */
+  const leagueApp = () => {
+    const ps = players(8);
+    const { first, second } = leagueTeams(ps.map((p) => p.id));
+    const conf = (keys: string[]): Lineup => ({ keys, confirmedAt: 1, by: 'x' });
+    const t: Training = {
+      id: 'lt', date: '2026-11-05', startTime: '12:00', mode: 'team', tables: 2, attendees: ps.map((p) => p.id), scores: {}, soloResults: {},
+      simSplit: 'performance', simTeams: null, format: 'custom', durationMin: 80, plan: { normal: 1, simShort: 1 }, lockedRounds: [],
+      league: { length: 'short', home: first, guest: second, homeCaptain: first[0], guestCaptain: second[0], at: 1 },
+      lineups: { [lineupKey('1-2', 'guest')]: conf(second.slice(0, 4)), [lineupKey('1-2', 'home')]: conf(first.slice(0, 4)) },
+    };
+    const repo = memoryRepository({ players: ps, trainings: [t], catalog: DEFAULT_CATALOG });
+    window.location.hash = '#/trainings/lt';
+    render(<App repo={repo} />);
+    return { user: userEvent.setup(), repo };
+  };
+
+  it('první výsledek simulace ligy zamkne kola před ní jedním uložením; kolo ligy bez řádků, týmy simulace se nezamykají (jsou v losu)', async () => {
+    const { user, repo } = leagueApp();
+    await user.click(await screen.findByRole('button', { name: /^(Zapsat|Opravit|Zavřít): Zápasy 1–2, stůl 1$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zápasy 1–2, stůl 1, leg 1: góly vlevo 2' }));
     await vi.waitFor(() => {
       const t = repo.snapshot().trainings[0];
-      expect(t.simTeams).not.toBeNull();
-      expect(t.lockedRounds.at(-1)?.discipline).toBe('sim');
+      expect(Object.keys(t.scores).some((k) => k.startsWith('sim|1|1|'))).toBe(true);
+      expect(t.lockedRounds.map((l) => l.discipline)).toEqual(['normal', 'simShort']);
     });
+    const t = repo.snapshot().trainings[0];
+    expect(t.lockedRounds[1].rows).toEqual([]);
+    expect(t.simTeams).toBeNull();
   });
 
-  it('simulace se zapisuje po legech (18. 11. 2026): BO3 do 6, předvyplnění vítěze, další leg', async () => {
-    const { user, repo } = await newTraining(8);
-    await user.click(screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. vlna, stůl 1$/ }));
-    expect(screen.getByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 6' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vpravo 4' }));
+  it('simulace ligy se zapisuje po legech: BO3 do 6, předvyplnění vítěze, další leg', async () => {
+    const { user, repo } = leagueApp();
+    await user.click(await screen.findByRole('button', { name: /^(Zapsat|Opravit|Zavřít): Zápasy 1–2, stůl 1$/ }));
+    expect(screen.getByRole('button', { name: 'Zápasy 1–2, stůl 1, leg 1: góly vlevo 6' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Zápasy 1–2, stůl 1, leg 1: góly vpravo 4' }));
     await vi.waitFor(() => {
       const t = repo.snapshot().trainings[0];
       const id = Object.keys(t.scores).find((k) => k.startsWith('sim|1|1|'))!;
       expect(t.scores[id]).toMatchObject({ ga: 6, gb: 4 });
     });
-    expect(await screen.findByRole('button', { name: '1. vlna, stůl 1, leg 2: góly vlevo 6' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Zápasy 1–2, stůl 1, leg 2: góly vlevo 6' })).toBeInTheDocument();
   });
 
-  it('simulace BO5 do 5 zvolená v průvodci: uloží se do tréninku, legy do 5', async () => {
+  it('simulace BO5 do 5 zvolená v průvodci: uloží se do tréninku jako formát simShort', async () => {
     const { user, repo } = await newTraining(8, 'disc');
-    const pick = screen.getByRole('combobox', { name: 'Formát zápasu: Simulace ligového kola' });
+    const pick = screen.getByRole('combobox', { name: 'Formát zápasu: Simulace ligy – zkrácená' });
     expect(pick).toHaveValue('3');
     await user.selectOptions(pick, '5');
     while (screen.queryByRole('button', { name: /^Další:/ })) await next(user);
     await user.click(screen.getByRole('button', { name: 'Zahájit trénink' }));
     await screen.findByRole('table', { name: 'Rozpis tréninku' });
-    expect(repo.snapshot().trainings[0].matchFormats?.sim).toEqual({ bestOf: 5, legTo: 5, finalWinBy2: true, cap: 8 });
-    await user.click(screen.getByRole('button', { name: /^(Zapsat|Opravit|Zavřít): 1\. vlna, stůl 1$/ }));
-    expect(screen.getByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 5' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '1. vlna, stůl 1, leg 1: góly vlevo 6' })).toBeNull();
+    expect(repo.snapshot().trainings[0].matchFormats?.simShort).toEqual({ bestOf: 5, legTo: 5, finalWinBy2: true, cap: 8 });
+  });
+
+  it('průvodce nabízí simulaci ligy zkrácenou a úplnou, ne starou simulaci ligového kola ani 2ball a 4 na 4', async () => {
+    await newTraining(8, 'disc');
+    expect(screen.getByRole('checkbox', { name: 'Simulace ligy – zkrácená' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Simulace ligy – úplná' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Simulace ligového kola' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '2ball' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '4 na 4' })).toBeNull();
+    expect(screen.queryByText('Úplná simulace potřebuje 8 hráčů, hraje se zkrácená.')).toBeNull();
+  });
+
+  it('úplná simulace se 7 přítomnými: jde zvolit, průvodce upozorní, že se hraje zkrácená', async () => {
+    const { user } = await newTraining(7, 'disc');
+    const full = screen.getByRole('checkbox', { name: 'Simulace ligy – úplná' });
+    expect(full).toBeEnabled();
+    await user.click(full);
+    expect(screen.getByText('Úplná simulace potřebuje 8 hráčů, hraje se zkrácená.')).toBeInTheDocument();
   });
 
   it('klubový trénink aspoň pro 4 hráče (12. 11. 2026): s méně dál nejde; při 4 je simulace', async () => {
@@ -135,8 +171,8 @@ describe('konfigurovatelný trénink v UI', () => {
     await user.click(screen.getByRole('checkbox', { name: 'H4' }));
     expect(screen.queryByText(/Ještě chybí/)).toBeNull();
     await next(user);
-    expect(screen.getByRole('checkbox', { name: 'Simulace ligového kola' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Simulace ligy – zkrácená' })).toBeChecked();
     await discView(user, 'Kolo po kole');
-    expect(preview()).toHaveTextContent('1. vlna');
+    expect(preview()).toHaveTextContent('Zápas 1');
   });
 });

@@ -3,6 +3,9 @@ import { recordDrillRound, recordMatchRound, drillRound, matchRound, newCounters
 import { planSequence, planTimeline, playable, SIM_MIN_PLAYERS, type Plan } from './plan';
 import { breakRow, matchId, simTeamsFor, type ScheduleInput } from './schedule';
 import { simulateTeams } from './simulation';
+import { leagueRanking, leagueRows, leagueSetupOf } from './leagueSchedule';
+import { leagueLength } from './league';
+import { leagueLengthOf } from './disciplines';
 import { baseMatchId, formatLabel, formatOf, withFormat, type MatchFormat } from './matchFormat';
 import { roundMinutes } from './ballTime';
 import type {
@@ -15,6 +18,7 @@ import type {
   ScheduleRow,
   ScheduleSection,
   TableCount,
+  Training,
 } from './types';
 
 
@@ -72,9 +76,12 @@ export function roundSequence(t: ScheduleInput): DisciplineId[] {
   const remaining: Plan = {};
   for (const [id, n] of Object.entries(plan) as [DisciplineId, number][])
     remaining[id] = Math.max(0, n - (lockedCount.get(id) ?? 0));
-  if (locked.some((l) => l.discipline === 'sim') || t.attendees.length < SIM_MIN_PLAYERS) remaining.sim = 0;
+  // Zamčená simulace nese `discipline: 'sim'` bez ohledu na délku ligy; hrát se znovu nemá žádná z nich.
+  const simLocked = locked.some((l) => l.discipline === 'sim');
+  for (const id of ['sim', 'simShort', 'simFull'] as const) if (simLocked || t.attendees.length < SIM_MIN_PLAYERS) remaining[id] = 0;
   // Co se při tomto počtu hráčů hrát nedá (1 hráč: zápasy a cvičení s bránícím), se vynechá.
-  for (const id of Object.keys(remaining) as DisciplineId[]) if (!playable(id, t.attendees.length)) remaining[id] = 0;
+  // Úplná liga s 4–7 hráči se hraje zkrácená (liga sama vybere strukturu), proto ji nevyřazuje.
+  for (const id of Object.keys(remaining) as DisciplineId[]) if (id !== 'simFull' && !playable(id, t.attendees.length)) remaining[id] = 0;
   return [...locked.map((l) => l.discipline), ...planSequence(remaining, t.disciplineOrder)];
 }
 
@@ -100,10 +107,11 @@ export function buildCustomSchedule(t: ScheduleInput): Schedule {
     sim: { title: 'Simulace ligového kola', waitingLabel: 'Čeká' },
   } as const;
   const out: ScheduleSection[] = [];
-  const push = (kind: 'drills' | 'matches' | 'sim', row: ScheduleRow) => {
+  /** `title`: vlastní název sekce (simulace ligy podle disciplíny, 30. 11. 2026). */
+  const push = (kind: 'drills' | 'matches' | 'sim', row: ScheduleRow, title?: string) => {
     const last = out.at(-1);
-    if (last && last.id === kind) last.rows.push(row);
-    else out.push({ id: kind, ...META[kind], rows: [row] });
+    if (last && last.id === kind && (!title || last.title === title)) last.rows.push(row);
+    else out.push({ id: kind, ...META[kind], ...(title ? { title } : {}), rows: [row] });
   };
   const pushBreak = (row: ScheduleRow) => {
     const last = out.at(-1);
@@ -137,9 +145,25 @@ export function buildCustomSchedule(t: ScheduleInput): Schedule {
     const rule = def.variants ? `${def.name} – ${def.variants[drillK % 2]}, ${item.min} min` : `${def.name}${bo ? ` ${bo}` : ''}, ${item.min} min`;
     const lockedRound = roundNo <= locked.length ? locked[roundNo - 1] : null;
 
+    if (def.kind === 'sim' && leagueLengthOf(def.id)) {
+      // Simulace ligy: řádek na fázi; týmy po losu jsou uložené, před losem náhled z pořadí.
+      const ranked = leagueRanking(t as Training, matches.filter((m) => m.block === 'league'));
+      const setup = leagueSetupOf(t as Training, ranked);
+      const planned = leagueLengthOf(def.id)!;
+      const phaseMin = item.min / (def.id === 'simFull' ? 6 : 2);
+      const note = leagueLength(planned, players.length) === 'short' && planned === 'full' ? ', hraje se zkrácená, úplná potřebuje 8 hráčů' : '';
+      teams = { A: setup.home, B: setup.guest };
+      for (const r of leagueRows(t as Training, setup, item.start, phaseMin, tables)) {
+        const row = { ...r, roundNo, discipline: def.id, rule: `${def.name}, ${item.min} min${note}` };
+        for (const x of row.cells) if (x?.type === 'match') matches.push(x.match);
+        push('sim', row, def.name);
+      }
+      continue;
+    }
+
     if (def.kind === 'sim') {
       // Vlna = polovina kola z doby míčku; starší trénink bez doby míčku pevně 20 min (18. 11. 2026).
-      const waveMin = t.ballSec?.sim !== undefined ? item.min / 2 : OLD_SIM_WAVE_MIN;
+      const waveMin = t.ballSec?.[def.id] !== undefined ? item.min / 2 : OLD_SIM_WAVE_MIN;
       let simRows: ScheduleRow[];
       if (lockedRound)
         simRows = lockedRound.rows.map((r, w) => ({ ...r, cells: cellsOf(r.cells.filter(Boolean) as Cell[], tables), time: item.start + w * waveMin }));
@@ -149,7 +173,7 @@ export function buildCustomSchedule(t: ScheduleInput): Schedule {
         simDoubles = sim.wave1.doubles + sim.wave2.doubles;
         simSingles = sim.wave1.singles + sim.wave2.singles;
         // Zápasy simulace po legech ve formátu tréninku (18. 11. 2026); zamčené kolo si nese svůj (starší v setech).
-        const fmt = formatOf(t.matchFormats, 'sim');
+        const fmt = formatOf(t.matchFormats, def.id);
         simRows = [sim.wave1, sim.wave2].map((w, wi) => ({
           roundNo,
           discipline: 'sim' as const,
@@ -279,7 +303,8 @@ export function lockThrough(schedule: Schedule, locked: LockedRound[], roundNo: 
   for (let k = 1; k <= roundNo; k++) {
     const rows = byRound.get(k);
     if (!rows) break;
-    out.push({ discipline: rows[0].discipline!, rows });
+    // Kolo simulace ligy se zamyká bez řádků: týmy a zápasy jsou v `league` a sestavách, ne v rozpisu.
+    out.push({ discipline: rows[0].discipline!, rows: rows.some((r) => r.league) ? [] : rows });
   }
   return out;
 }

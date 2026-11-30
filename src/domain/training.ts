@@ -1,7 +1,7 @@
 import { cleanFormats, legIds } from './matchFormat';
 import { catalogBallSec } from './ballTime';
 import { catalogMins, DISCIPLINES } from './disciplines';
-import { currentTemplates, templateBreaks, type TrainingTemplate } from './catalog';
+import { currentTemplates, modernTemplate, templateBreaks, type TrainingTemplate } from './catalog';
 import { sortedRoster } from './roster';
 import { DEFAULT_START, parseSoloKey, soloSlots, type SoloSlot } from './solo';
 import { clubSoloSelection, DEFAULT_DURATION, manualPlan, orderedDisciplines } from './plan';
@@ -15,8 +15,9 @@ export function newTraining(
   today: string,
   last: Training | null,
   createdBy: PlayerId | null = null,
-  template: TrainingTemplate | undefined = currentTemplates()[0],
+  tpl: TrainingTemplate | undefined = currentTemplates()[0],
 ): Training {
+  const template = tpl && modernTemplate(tpl);
   const tables = last?.tables ?? 4;
   // Výběr a délka podle šablony (9. 11. 2026, dřív z posledního tréninku). Vyřazené disciplíny se
   // nepřebírají; vyřazená s nástupcem (stará Penalta z místa → proti brankáři) se nahradí nástupcem.
@@ -61,14 +62,16 @@ export function newTraining(
 }
 
 /** Použije šablonu na trénink v průvodci: délka a výběr disciplín (kola rozloží replan). */
-export function withTemplate(t: Training, template: TrainingTemplate): Training {
+export function withTemplate(t: Training, tpl: TrainingTemplate): Training {
+  const template = modernTemplate(tpl); // stará simulace v šabloně = zkrácená (výběr, pauzy, kola, formáty)
+  const { selection } = template;
   return {
     ...t,
     durationMin: template.durationMin,
     breaks: templateBreaks(template),
-    disciplineOrder: [...template.selection],
+    disciplineOrder: selection,
     matchFormats: cleanFormats(template.formats) ?? null,
-    plan: manualPlan(template.selection, t.attendees.length, t.tables, template.rounds, lockedCounts(t), new Set(t.lockedRounds.map((l) => l.discipline))),
+    plan: manualPlan(selection, t.attendees.length, t.tables, template.rounds, lockedCounts(t), new Set(t.lockedRounds.map((l) => l.discipline))),
   };
 }
 
