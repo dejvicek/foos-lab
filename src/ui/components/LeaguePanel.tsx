@@ -26,10 +26,19 @@ const nm = (names: Record<PlayerId, string>, p: PlayerId) => names[p] ?? '?';
 export function LeagueResult({ training, schedule, names, label, className }: { training: Training; schedule: Schedule; names: Record<PlayerId, string>; label: string; className: string }) {
   const r = leagueResult(training, schedule, names);
   if (!r) return null;
+  // Zalomit jen mezi celky (30. 11. 2026): penalty a vítěz drží pohromadě, skóre zápasů nerozdělí „3 : 2“.
+  const score = r.score.replace(/(\d+) : (\d+)/, '$1 : $2');
   return (
     <p className={className}>
-      {label}: {r.score}
-      {r.penalty && ` · ${r.penalty}`} · <b>{r.winner}</b>
+      {label}: {score}
+      {r.penalty && (
+        <>
+          {' · '}
+          <span className="lg-seg">{r.penalty}</span>
+        </>
+      )}
+      {' · '}
+      <b className="lg-seg">{r.winner}</b>
     </p>
   );
 }

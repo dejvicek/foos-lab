@@ -93,6 +93,12 @@ describe('penalty po remíze zůstanou v Rozpisu vidět', () => {
     render(<View {...props} training={done} running={false} simSetup={panel} />);
     expect(result()).toHaveTextContent('Výsledek: Tým H1 3 : 2 Tým H2 · Penalty 2 : 0 (3:0, 2:0) · Vyhrál Tým H1');
   });
+  it('telefon: penalty i vítěz se nezalomí uvnitř (nezalomitelné úseky), skóre drží čísla u dvojtečky', () => {
+    render(<RoundCards {...props} training={done} />);
+    const segs = [...result().querySelectorAll('.lg-seg')].map((e) => e.textContent);
+    expect(segs).toEqual(['Penalty 2 : 0 (3:0, 2:0)', 'Vyhrál Tým H1']);
+    expect(result().textContent).toContain('3 : 2');
+  });
   it('dokud penalty nerozhodly, výsledek v řádku není', () => {
     render(<RoundCards {...props} />);
     expect(screen.queryByText(/^Vyhrál/)).toBeNull();
