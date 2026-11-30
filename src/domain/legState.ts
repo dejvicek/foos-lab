@@ -49,6 +49,28 @@ export function bumpLimit(m: Match, field: keyof Score): number {
   return (byTwo(m) ? legCap(m) : legTarget(m)) - offset;
 }
 
+/** 2ball (30. 11. 2026): jedna akce může dát 2 body (dva góly naráz) – zápis tlačítkem +2. */
+export const twoPoints = (m: Match): boolean => m.discipline === 'twoBall';
+
+/** Strop gólů strany při +2 ve 2ballu: leg do legTo jde ukončit o bod výš (7 : 5); rozhodující leg o 2 do stropu. */
+export function twoLimit(m: Match, field: 'ga' | 'gb'): number {
+  const offset = field === 'ga' ? (m.start?.[0] ?? 0) : (m.start?.[1] ?? 0);
+  return (byTwo(m) ? legCap(m) : legTarget(m) + 1) - offset;
+}
+
+/**
+ * +2 ve 2ballu: nový stav, kolik gólů přibylo (1–2, u stropu 1) a strop pro databázi (každý gól je jedno
+ * ťuknutí se stejným stropem). Null: není 2ball, leg je dohraný, nebo už je na stropu.
+ */
+export function bumpTwo(m: Match, s: Score, field: 'ga' | 'gb'): { score: Score; goals: number; max: number } | null {
+  if (!twoPoints(m) || legOver(m, s).over) return null;
+  const max = twoLimit(m, field);
+  const cur = s[field] ?? 0;
+  const next = Math.min(max, cur + 2);
+  if (next <= cur) return null;
+  return { score: { ...s, ga: s.ga ?? 0, gb: s.gb ?? 0, [field]: next }, goals: next - cur, max };
+}
+
 /**
  * Přičte/odečte ťuknutím; nejde pod 0 ani přes strop. Druhé pole dvojice (góly / ztráty)
  * dostane 0, aby se leg 6:0 počítal jako zapsaný (souhrn bere jen legy s oběma góly).

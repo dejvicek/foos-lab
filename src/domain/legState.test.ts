@@ -1,4 +1,4 @@
-import { bump, bumpLimit, legOver, MAX_LOSSES, maxLosses, setLosses, tableScore, taxGoal, winnerFor } from './legState';
+import { bump, bumpLimit, bumpTwo, legOver, MAX_LOSSES, maxLosses, setLosses, tableScore, taxGoal, twoPoints, winnerFor } from './legState';
 import type { Match } from './types';
 
 const m = (over: Partial<Match> = {}): Match => ({
@@ -91,5 +91,28 @@ describe('Daň za ztrátu: ztráta je hned gól soupeře', () => {
     expect(setLosses(tax, { ga: 1, gb: 3, la: 2, lb: 0 }, 'la', 1)).toEqual({ ga: 1, gb: 2, la: 1, lb: 0 });
     expect(setLosses(tax, {}, 'lb', 9)).toEqual({ ga: 6, gb: 0, la: 0, lb: 6 }); // strop
     expect(setLosses(plain, { ga: 0, gb: 0 }, 'la', 2)).toEqual({ ga: 0, gb: 0, la: 2, lb: 0 });
+  });
+});
+
+describe('2ball: +2 jedním ťuknutím (30. 11. 2026)', () => {
+  const two = (over: Partial<Match> = {}) => m({ block: 'sim', discipline: 'twoBall', bestOf: 3, legTo: 6, ...over });
+  it('leg do 6 jde ukončit o bod výš (7 : 5); dohraný leg už +2 nedostane', () => {
+    expect(bumpTwo(two(), { ga: 5, gb: 5 }, 'ga')).toEqual({ score: { ga: 7, gb: 5 }, goals: 2, max: 7 });
+    expect(legOver(two(), { ga: 7, gb: 5 })).toEqual({ over: true, winner: 'A' });
+    expect(bumpTwo(two(), { ga: 4, gb: 0 }, 'ga')).toEqual({ score: { ga: 6, gb: 0 }, goals: 2, max: 7 });
+    expect(bumpTwo(two(), {}, 'gb')).toEqual({ score: { ga: 0, gb: 2 }, goals: 2, max: 7 });
+    expect(bumpTwo(two(), { ga: 6, gb: 2 }, 'gb')).toBeNull();
+    expect(bumpTwo(two(), { ga: 7, gb: 5 }, 'gb')).toBeNull();
+  });
+  it('rozhodující leg o 2 se stropem 10: +2 nejvýš do stropu', () => {
+    const last = two({ winBy2: true, cap: 10 });
+    expect(bumpTwo(last, { ga: 5, gb: 5 }, 'ga')).toEqual({ score: { ga: 7, gb: 5 }, goals: 2, max: 10 });
+    expect(bumpTwo(last, { ga: 9, gb: 8 }, 'ga')).toEqual({ score: { ga: 10, gb: 8 }, goals: 1, max: 10 });
+    expect(bumpTwo(last, { ga: 8, gb: 6 }, 'ga')).toBeNull(); // o 2 → dohráno
+  });
+  it('jiné zápasy +2 nemají', () => {
+    expect(twoPoints(two())).toBe(true);
+    expect(twoPoints(m())).toBe(false);
+    expect(bumpTwo(m(), { ga: 1, gb: 1 }, 'ga')).toBeNull();
   });
 });

@@ -50,3 +50,9 @@ describe('tahák disciplíny (27. 11. 2026)', () => {
     expect(validateTips(defaultTips('lossTax'))).toBeNull();
   });
 });
+
+describe('2ball: tahák k zápisu (30. 11. 2026)', () => {
+  it('2 body se zapisují tlačítkem +2, ne dvojím ťuknutím', () => {
+    expect(defaultTips('twoBall').at(-1)).toEqual({ kind: 'rec', text: '2 body = tlačítko +2.' });
+  });
+});

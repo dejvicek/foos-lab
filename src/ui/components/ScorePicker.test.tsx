@@ -170,3 +170,22 @@ describe('ScorePicker – Daň za ztrátu', () => {
     expect(saved.at(-1)).toMatchObject({ gb: 3, la: 3 });
   });
 });
+
+describe('ScorePicker – 2ball (30. 11. 2026)', () => {
+  const twoBall: Match = { ...base, block: 'sim', discipline: 'twoBall', bestOf: 3, legTo: 6 };
+  it('leg jde zapsat i 7 : 5 a tlačítko +2 přičte dva body', async () => {
+    const user = userEvent.setup();
+    const saved: Score[] = [];
+    render(<Harness match={twoBall} initial={{ ga: 3, gb: 5 }} saved={saved} />);
+    await user.click(screen.getByRole('button', { name: 'S: +2 vlevo' }));
+    expect(saved.at(-1)).toEqual({ ga: 5, gb: 5 });
+    await user.click(screen.getByRole('button', { name: 'S: góly vlevo 7' }));
+    expect(saved.at(-1)).toEqual({ ga: 7, gb: 5 });
+    expect(screen.getByRole('button', { name: 'S: +2 vpravo' })).toBeDisabled(); // leg dohraný
+  });
+  it('jiný zápas sedmičku ani +2 nemá', () => {
+    render(<Harness />);
+    expect(screen.queryByRole('button', { name: 'S: góly vlevo 7' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /\+2/ })).toBeNull();
+  });
+});

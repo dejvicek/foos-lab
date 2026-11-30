@@ -256,6 +256,10 @@ export function TrainingPage({
       lockForMatch(m.id);
       store.bumpScore(training.id, m, field, delta);
     },
+    onBumpTwo: (m: Match, field: 'ga' | 'gb') => {
+      lockForMatch(m.id);
+      store.bumpScoreTwo(training.id, m, field);
+    },
   };
 
   /** Konfigurovatelný trénink: zápis výsledku zamkne kola až po to, do kterého patří (PRD 4.6). */

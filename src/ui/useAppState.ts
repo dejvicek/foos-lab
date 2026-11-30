@@ -7,7 +7,7 @@ import { tapDelta, tapDrill } from '../domain/drillTap';
 import { streakLimitSec, streakTap, trainingStreak } from '../domain/streak';
 import type { SoloMetricDef } from '../domain/solo';
 import type { CatalogData } from '../domain/catalog';
-import { bump, bumpLimit } from '../domain/legState';
+import { bump, bumpLimit, bumpTwo } from '../domain/legState';
 import { parseSoloKey } from '../domain/solo';
 import type { GameEvent, LeagueSetup, LeagueSide, Lineup, Match, MatchId, PenaltyShot, Player, PlayerId, PlayTime, Score, SoloKey, Training } from '../domain/types';
 import { lineupKey } from '../domain/league';
@@ -52,6 +52,8 @@ export interface AppStore {
    * Ťuknutí, které nic nezmění (strop legu, nula), se neposílá.
    */
   bumpScore(trainingId: string, match: Match, field: keyof Score, delta: number): void;
+  /** 2ball: +2 jedním ťuknutím – dvě události průběhu a jeden zápis se dvěma ťuknutími (strop legu o bod výš). */
+  bumpScoreTwo(trainingId: string, match: Match, field: 'ga' | 'gb'): void;
   /** Pokus cvičení (✓ / ✗, delta −1 = zpět) u stolu `itemId`: výsledek, počet pokusů i událost jedním zápisem. */
   tapSolo(trainingId: string, playerId: PlayerId, key: SoloKey, def: SoloMetricDef, ok: boolean, delta: 1 | -1, itemId: string): void;
   /** Zahájení utkání (teď). Čas se zapíše, jen když ještě není – dohrané utkání znovu neotevře. */
@@ -618,6 +620,31 @@ export function useAppState(
           matchId: match.id,
           taps: [{ id: e.id, at: e.at, field, delta, max: bumpLimit(match, field) }],
           ...(autoStart ? { start: { itemId: item, at: e.at } } : {}),
+        });
+      },
+      bumpScoreTwo: (trainingId: string, match: Match, field: 'ga' | 'gb') => {
+        const t = dataRef.current.trainings.find((x) => x.id === trainingId);
+        if (!t) return;
+        const two = bumpTwo(match, t.scores[match.id] ?? {}, field);
+        if (!two) return; // dohraný leg / strop: nic se neposílá
+        const at = Date.now();
+        const side = field === 'ga' ? 'A' : 'B';
+        const events: GameEvent[] = Array.from({ length: two.goals }, () => ({ id: newUuid(), itemId: match.id, at, kind: 'goal', side, delta: 1 }));
+        const item = baseMatchId(match.id);
+        const autoStart = isClub(t) && shouldAutoStart(t.playTimes?.[item]);
+        update((d) =>
+          inTraining(d, trainingId, (x) => {
+            const y = events.reduce(withEvent, { ...x, scores: { ...x.scores, [match.id]: two.score } });
+            return autoStart && shouldAutoStart(y.playTimes?.[item]) ? withPlayTime(y, item, { ...y.playTimes?.[item], startedAt: at }) : y;
+          }),
+        );
+        // Každý gól je ťuknutí se stropem o bod nad koncem legu – databáze tak +2 neusekne na 6.
+        enqueue({
+          kind: 'tapScore',
+          trainingId,
+          matchId: match.id,
+          taps: events.map((e) => ({ id: e.id, at: e.at, field, delta: 1, max: two.max })),
+          ...(autoStart ? { start: { itemId: item, at } } : {}),
         });
       },
       tapSolo: (trainingId: string, playerId: PlayerId, key: SoloKey, def: SoloMetricDef, ok: boolean, delta: 1 | -1, itemId: string) => {

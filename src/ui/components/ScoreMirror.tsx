@@ -1,6 +1,6 @@
 import { Avatars } from './Avatar';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { bumpLimit, legOver, setScores, tableScore, taxGoal } from '../../domain/legState';
+import { bumpLimit, bumpTwo, legOver, setScores, tableScore, taxGoal, twoPoints } from '../../domain/legState';
 import type { SoloMetricDef } from '../../domain/solo';
 import { drillCount, type DrillValue } from '../../domain/drillTap';
 import { streakTime, streakTimeUp, type StreakState } from '../../domain/streak';
@@ -19,6 +19,8 @@ interface Props {
   /** Jen ke čtení – přihlášený u stolu nehraje ani nerozhoduje. */
   disabled: boolean;
   onBump(field: keyof Score, delta: number): void;
+  /** 2ball: dva body jedním ťuknutím (tlačítko +2, 30. 11. 2026); bez něj se +2 nenabízí. */
+  onBumpTwo?(field: 'ga' | 'gb'): void;
   /** Proč je zápis zamčený (jinak „Zapisují hráči a rozhodčí…“). */
   note?: string;
   /**
@@ -38,7 +40,7 @@ interface Props {
  * PRD 7.1 „Zrcadlo stolu“: levá a pravá polovina jako u stolu.
  * Ťuknutí do velkého pole = +1 gól (ve starší simulaci set), červené pole = +1 ztráta.
  */
-export function ScoreMirror({ match: m, score, names, me, disabled, onBump, note, lock, done, ended, editInit = false }: Props) {
+export function ScoreMirror({ match: m, score, names, me, disabled, onBump, onBumpTwo, note, lock, done, ended, editInit = false }: Props) {
   const [nudge, setNudge] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -65,6 +67,13 @@ export function ScoreMirror({ match: m, score, names, me, disabled, onBump, note
     const fs = fieldsOf(field);
     for (const f of fs) onBump(f, 1);
     setUndo((u) => [...u, fs]);
+  };
+  /** 2ball +2: Zpět pak vrátí oba góly. */
+  const tapTwo = (g: 'ga' | 'gb') => {
+    const two = bumpTwo(m, s, g);
+    if (!two || !onBumpTwo) return;
+    onBumpTwo(g);
+    setUndo((u) => [...u, Array.from({ length: two.goals }, () => g)]);
   };
   const back = () => {
     const last = undo[undo.length - 1];
@@ -109,6 +118,11 @@ export function ScoreMirror({ match: m, score, names, me, disabled, onBump, note
           <span className="mirror-num">{value}</span>
           <span className="mirror-lbl">{sim ? 'ťukni = set' : 'ťukni = gól'}</span>
         </button>
+        {twoPoints(m) && onBumpTwo && (
+          <button type="button" className="mirror-two" aria-label={`Dva body ${word} (${nm(ids)})`} disabled={locked || !bumpTwo(m, s, g as 'ga' | 'gb')} onClick={() => tapTwo(g as 'ga' | 'gb')}>
+            +2
+          </button>
+        )}
         {editing && !disabled && (
           <button type="button" className="mirror-minus" aria-label={`Ubrat ${sim ? 'set' : 'gól'} ${word}`} disabled={(s[g] ?? 0) <= taxed} onClick={() => onBump(g, -1)}>
             −1 {sim ? 'set' : 'gól'}

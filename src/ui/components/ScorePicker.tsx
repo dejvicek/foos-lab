@@ -1,4 +1,4 @@
-import { LEG_CAP, legCap, legTarget, MAX_LOSSES, maxLosses, setLosses, setScores, winnerFor } from '../../domain/legState';
+import { bumpTwo, LEG_CAP, legCap, legTarget, MAX_LOSSES, maxLosses, setLosses, setScores, twoPoints, winnerFor } from '../../domain/legState';
 import type { Match, PlayerId, Score } from '../../domain/types';
 
 interface Props {
@@ -52,11 +52,27 @@ export function ScorePicker({ label, match: m, score, names, disabled, onChange 
 
   const goals = (side: Side) => {
     // BO formát: do legTo, rozhodující leg o 2 až do stropu.
-    const values = sim ? range(0, 2) : fiveFive ? range(5, LEG_CAP) : range(0, m.winBy2 ? legCap(m) : legTarget(m));
+    // 2ball (30. 11. 2026): +2 může leg ukončit o bod výš (7 : 5).
+    const two = twoPoints(m);
+    const values = sim ? range(0, 2) : fiveFive ? range(5, LEG_CAP) : range(0, m.winBy2 ? legCap(m) : legTarget(m) + (two ? 1 : 0));
     const shown = side === 'A' ? values : [...values].reverse();
     const cur = table(side);
+    const plusTwo = two ? bumpTwo(m, s, goalKey(side) as 'ga' | 'gb') : null;
+    const twoChip = two && (
+      <button
+        key="two"
+        type="button"
+        className="pick-chip two"
+        aria-label={`${label}: +2 ${WORD[side]}`}
+        disabled={disabled || !plusTwo}
+        onClick={() => plusTwo && onChange(plusTwo.score)}
+      >
+        +2
+      </button>
+    );
     return (
       <div className={`pick-chips side-${side.toLowerCase()}`} role="group" aria-label={`${label}: góly ${WORD[side]}`}>
+        {side === 'B' && twoChip}
         {shown.map((v) => (
           <button
             key={v}
@@ -70,6 +86,7 @@ export function ScorePicker({ label, match: m, score, names, disabled, onChange 
             {v}
           </button>
         ))}
+        {side === 'A' && twoChip}
       </div>
     );
   };

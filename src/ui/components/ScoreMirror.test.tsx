@@ -277,3 +277,43 @@ describe('rekordy po dohrané sérii (20. 11. 2026)', () => {
     expect(container.querySelector('.record-line')).toBeNull();
   });
 });
+
+describe('ScoreMirror – 2ball +2 (30. 11. 2026)', () => {
+  const twoBall: Match = { ...base, block: 'sim', discipline: 'twoBall', bestOf: 3, legTo: 6 };
+  function TwoHarness({ log }: { log: string[] }) {
+    const [s, setS] = useState<Score>({ ga: 5, gb: 3 });
+    return (
+      <ScoreMirror
+        match={twoBall}
+        score={s}
+        names={names}
+        disabled={false}
+        onBump={(f, d) => {
+          log.push(`${f}${d > 0 ? '+' : ''}${d}`);
+          setS((cur) => bump(twoBall, cur, f, d));
+        }}
+        onBumpTwo={(f) => {
+          log.push(`${f}+2`);
+          setS((cur) => ({ ...cur, [f]: (cur[f] ?? 0) + 2 }));
+        }}
+      />
+    );
+  }
+  it('tlačítko +2 u každé strany: 5 : 3 → 7 : 3, Zpět vrátí oba body', async () => {
+    const user = userEvent.setup();
+    const log: string[] = [];
+    render(<TwoHarness log={log} />);
+    expect(screen.getByRole('button', { name: /^Dva body vpravo/ })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: /^Dva body vlevo/ }));
+    expect(log).toEqual(['ga+2']);
+    expect(goal('vlevo')).toHaveTextContent('7');
+    expect(screen.getByRole('status')).toHaveTextContent('Leg dohrán 7 : 3');
+    await user.click(screen.getByRole('button', { name: /Zpět/ }));
+    expect(log).toEqual(['ga+2', 'ga-1', 'ga-1']);
+    expect(goal('vlevo')).toHaveTextContent('5');
+  });
+  it('jiný zápas tlačítko +2 nemá', () => {
+    render(<Harness />);
+    expect(screen.queryByRole('button', { name: /^Dva body/ })).toBeNull();
+  });
+});

@@ -23,6 +23,8 @@ import { warmupState } from '../../domain/warmup';
 export interface TapEntry {
   me: PlayerId | null;
   onBumpScore(m: Match, field: keyof Score, delta: number): void;
+  /** 2ball: +2 jedním ťuknutím (30. 11. 2026). */
+  onBumpTwo?(m: Match, field: 'ga' | 'gb'): void;
   onTapSolo?: TapSolo;
 }
 
@@ -220,7 +222,7 @@ export function MatchScore({ m, training, names, label, tap, disabled, note, onS
         </div>
       )}
       {tap ? (
-        <ScoreMirror key={leg.id} match={leg} score={training.scores[leg.id]} names={names} me={tap.me} disabled={disabled} note={note} lock={lock} done={done} ended={ended} editInit={editInit} onBump={(f, d) => tap.onBumpScore(leg, f, d)} />
+        <ScoreMirror key={leg.id} match={leg} score={training.scores[leg.id]} names={names} me={tap.me} disabled={disabled} note={note} lock={lock} done={done} ended={ended} editInit={editInit} onBump={(f, d) => tap.onBumpScore(leg, f, d)} onBumpTwo={tap.onBumpTwo ? (f) => tap.onBumpTwo!(leg, f) : undefined} />
       ) : (
         <ScorePicker label={multi ? `${label}, leg ${leg.legNo}` : label} match={leg} score={training.scores[leg.id]} names={names} disabled={disabled} onChange={(sc) => onScore(leg.id, sc)} />
       )}

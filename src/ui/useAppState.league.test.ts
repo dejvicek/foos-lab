@@ -99,3 +99,23 @@ describe('useAppState – liga', () => {
     expect(repo.snapshot().trainings[0].league?.penaltyFirst).toBe('guest');
   });
 });
+
+describe('useAppState – 2ball +2 (30. 11. 2026)', () => {
+  const two = { id: 'sim|5|1|a+bvc+d', block: 'sim' as const, round: 5, table: 1, kind: 'doubles' as const, sideA: ['a', 'b'], sideB: ['c', 'd'], discipline: 'twoBall' as const, bestOf: 3, legTo: 6 };
+  it('+2 = dvě události a jeden zápis se dvěma ťuknutími; leg skončí 7 : 3', async () => {
+    const { repo, result } = await boot({ ...t, scores: { [two.id]: { ga: 5, gb: 3 } } });
+    const spy = vi.spyOn(repo, 'tapScore');
+    act(() => result.current.bumpScoreTwo('t1', two, 'ga'));
+    expect(cur(result).scores[two.id]).toEqual({ ga: 7, gb: 3 });
+    expect(cur(result).events).toHaveLength(2);
+    expect(cur(result).events!.every((e) => e.kind === 'goal' && e.side === 'A' && e.delta === 1)).toBe(true);
+    await waitFor(() => expect(result.current.saveState).toBe('idle'));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][2]).toHaveLength(2);
+    expect(spy.mock.calls[0][2].every((x) => x.field === 'ga' && x.delta === 1 && x.max === 7)).toBe(true);
+    expect(repo.snapshot().trainings[0].scores[two.id]).toEqual({ ga: 7, gb: 3 });
+    // dohraný leg už +2 nedostane
+    act(() => result.current.bumpScoreTwo('t1', two, 'gb'));
+    expect(cur(result).scores[two.id]).toEqual({ ga: 7, gb: 3 });
+  });
+});

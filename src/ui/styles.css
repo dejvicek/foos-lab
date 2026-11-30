@@ -695,6 +695,9 @@ button.mirror-loss {
 }
 button.mirror-loss b { font-size: 22px; margin-left: 6px; vertical-align: -2px; }
 button.mirror-loss:active:not(:disabled) { background: var(--warn-soft); }
+/* 2ball: dva body jedním ťuknutím (30. 11. 2026). */
+button.mirror-two { min-height: 52px; border: 2px solid var(--side-fill); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 20px; font-weight: 800; }
+button.mirror-two:active:not(:disabled) { background: var(--side-fill); color: var(--side-ink); }
 button.mirror-minus { min-height: 40px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 8px; font-weight: 600; }
 .mirror-done {
   margin: 0; padding: 8px 12px; border-radius: 8px;
@@ -1030,6 +1033,7 @@ button.pick-chip:disabled { opacity: 1; color: var(--line-strong); }
 .side-b button.pick-chip[aria-pressed='true'] { background: var(--side-b); color: var(--side-b-ink); font-weight: 700; }
 .picker button.pick-chip[aria-pressed='true']:disabled { opacity: 0.7; }
 /* Stupnice ztrát je šedá; červený je jen zvolený počet (a popisek „ztráty“). */
+button.pick-chip.two { width: auto; padding: 0 6px; font-weight: 700; border: 1px solid var(--line-strong); }
 button.pick-chip.loss { width: 22px; height: 22px; font-size: 13px; color: var(--muted); }
 .pick-losses { gap: 0; }
 button.pick-chip.loss[aria-pressed='true'] { background: var(--warn) !important; color: var(--warn-ink) !important; }

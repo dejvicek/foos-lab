@@ -106,7 +106,7 @@ export const DEFAULT_TIPS: Partial<Record<DisciplineId, readonly TipLine[]>> = {
     t('go', '2 na 2 se dvěma míčky, podávají oba obránci naráz.'),
     t('ok', 'Gól a druhý míček zastavený (STOP) = 1 bod, dva góly = 2 body, góly obou stran = nic.'),
     t('warn', 'Míček nesmí stát déle než 1 s, z hrany se nestřílí.'),
-    t('rec', '2 body = ťukni dvakrát.'),
+    t('rec', '2 body = tlačítko +2.'),
   ],
   fourOnFour: [t('go', '4 na 4, každou tyč drží jeden hráč.'), t('warn', 'Druhou rukou se nedotýkej stolu ani spoluhráče – ztráta míče.')],
   sim: [t('go', 'Dva týmy s pevnou nominací, zápasy na víc legů podle formátu kola.'), t('warn', 'Rozhodující leg o 2 góly se stropem.'), t('ok', 'Vyhrává tým s víc vyhranými zápasy.')],
