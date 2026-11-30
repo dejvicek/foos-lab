@@ -421,7 +421,7 @@ export function BlockEntry({ row, waitingLabel, training, names, onScore, onSolo
             return (
               <div key={j} className="entry-card" role="group" aria-label={label}>
                 <div className="entry-head">
-                  Stůl {j + 1}, {m.kind === 'doubles' ? 'dvojice' : 'singl'}
+                  Stůl {j + 1}, {m.kind === 'doubles' ? 'dvojice' : m.kind === 'quads' ? '4 na 4' : 'singl'}
                   {setScores(m) && ', sety'}
                 </div>
                 <span className="visually-hidden">
