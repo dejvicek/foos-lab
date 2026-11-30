@@ -107,10 +107,11 @@ export function buildCustomSchedule(t: ScheduleInput): Schedule {
     sim: { title: 'Simulace ligového kola', waitingLabel: 'Čeká' },
   } as const;
   const out: ScheduleSection[] = [];
-  const push = (kind: 'drills' | 'matches' | 'sim', row: ScheduleRow) => {
+  /** `title`: vlastní název sekce (simulace ligy podle disciplíny, 30. 11. 2026). */
+  const push = (kind: 'drills' | 'matches' | 'sim', row: ScheduleRow, title?: string) => {
     const last = out.at(-1);
-    if (last && last.id === kind) last.rows.push(row);
-    else out.push({ id: kind, ...META[kind], rows: [row] });
+    if (last && last.id === kind && (!title || last.title === title)) last.rows.push(row);
+    else out.push({ id: kind, ...META[kind], ...(title ? { title } : {}), rows: [row] });
   };
   const pushBreak = (row: ScheduleRow) => {
     const last = out.at(-1);
@@ -155,7 +156,7 @@ export function buildCustomSchedule(t: ScheduleInput): Schedule {
       for (const r of leagueRows(t as Training, setup, item.start, phaseMin, tables)) {
         const row = { ...r, roundNo, discipline: def.id, rule: `${def.name}, ${item.min} min${note}` };
         for (const x of row.cells) if (x?.type === 'match') matches.push(x.match);
-        push('sim', row);
+        push('sim', row, def.name);
       }
       continue;
     }

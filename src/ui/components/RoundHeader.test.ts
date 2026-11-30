@@ -18,3 +18,13 @@ describe('roundRule – pravidlo kola z pohledu hráče', () => {
     expect(roundRule(play(match({ lossTax: true })), 'a')).toBe('Ztráta = gól soupeře, ztráty čárkuje rozhodčí.');
   });
 });
+
+describe('roundRule – simulace ligy (30. 11. 2026)', () => {
+  it('fáze ligy bez starého názvu „Simulace ligového kola“; stará simulace beze změny', () => {
+    const lrow = { ...row, discipline: 'simFull', rule: 'Simulace ligy – úplná, 120 min', league: { phaseId: '5', status: 'confirmed' } } as ScheduleRow;
+    const m = match({ block: 'sim', discipline: 'twoBall' });
+    expect(roundRule({ row: lrow, role: 'play', table: 1, match: m }, 'a')).toBe('Simulace ligy – úplná, 120 min.');
+    const orow = { ...row, rule: 'BO3 do 6' } as ScheduleRow;
+    expect(roundRule({ row: orow, role: 'play', table: 1, match: match({ block: 'sim' }) }, 'a')).toBe('Simulace ligového kola, BO3 do 6.');
+  });
+});

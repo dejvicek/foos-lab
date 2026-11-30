@@ -171,3 +171,14 @@ describe('los ligy a zamykání kol (Task 12)', () => {
     );
   });
 });
+
+describe('simulace ligy: název sekce (30. 11. 2026)', () => {
+  it('sekce ligy se jmenuje podle disciplíny, stará simulace beze změny', () => {
+    const short = buildSchedule(base(8)).sections.find((s) => s.id === 'sim')!;
+    expect(short.title).toBe('Simulace ligy – zkrácená');
+    const full = buildSchedule(base(8, { plan: { simFull: 1 }, durationMin: 120 })).sections.find((s) => s.id === 'sim')!;
+    expect(full.title).toBe('Simulace ligy – úplná');
+    const old = buildSchedule(base(8, { plan: { sim: 1 } })).sections.find((s) => s.id === 'sim')!;
+    expect(old.title).toBe('Simulace ligového kola');
+  });
+});

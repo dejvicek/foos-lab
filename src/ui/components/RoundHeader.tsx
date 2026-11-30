@@ -36,6 +36,8 @@ export function roundRule(a: Assignment, _me: PlayerId): string {
     return c.metric ? '' : (a.row.rule ?? '');
   }
   if (!m) return a.row.rule ?? '';
+  // Simulace ligy (30. 11. 2026): pravidlo řádku už nese název disciplíny – bez staré předpony.
+  if (m.block === 'sim' && a.row.league) return a.row.rule ? `${a.row.rule}.` : '';
   if (m.block === 'sim') return a.row.rule ? `Simulace ligového kola, ${a.row.rule}.` : 'Simulace ligového kola.';
   const parts: string[] = [];
   if (a.role === 'referee') parts.push(m.trackLosses ? 'Jsi rozhodčí: čárkuješ ztráty' : 'Jsi rozhodčí');
