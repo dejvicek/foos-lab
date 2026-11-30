@@ -9,6 +9,38 @@
 Když nová verze nesmí běžet vedle starší (jiný rozpis nebo databáze), zvyšuje se navíc `COMPAT` v `src/version.ts`.
 Ke každé vydané verzi patří záznam tady a git tag `vX.Y.Z` na `main`; z tagu se appka nasadí a vznikne GitHub Release s tímto záznamem. Postup je v README → Vydání nové verze.
 
+## 1.6.0 – 30. 11. 2026
+
+Simulace ligy jako opravdový ligový zápas – kapitáni, zápis po fázích a penalty. Nápovědy disciplín jako krátký tahák a pauza jako lišta na každé stránce.
+
+**Simulace ligy**
+- Místo dřívější simulace ve dvou vlnách jsou dvě nové: **Simulace ligy – zkrácená** (od 4 hráčů, závěr tréninku) a **Simulace ligy – úplná** (celý ligový zápis, od 8 hráčů).
+- Týmy se rozdělí podle výkonu v tréninku. Kapitány jsou dva nejlepší hráči a domácí losuje appka, jakmile se dohrají zápasy před simulací.
+- Zápis se píše po fázích: hosté vždy první, domácí vidí jejich potvrzený zápis. Fáze začne, až potvrdí oba kapitáni. Kde se volí disciplína (Goalie war nebo 1 na 1, 2ball nebo 4 na 4), volí domácí.
+- Ve čtyřhrách kapitán obsazuje klíče A–D / 1–4, před fází může střídat. Hráč hraje nejvýš za jeden klíč a nejvýš jeden singl.
+- Když je kapitán na řadě se zápisem, svítí u Moje hry tečka. Během vlastního zápasu ho appka vyzve napsat zápis na další fázi.
+- Při remíze rozhodnou **penalty**: pořadí střelců kapitáni napíšou naslepo, appka losuje, kdo začíná. Hraje se na dva vítězné legy, leg končí, jakmile ho soupeř už nemůže vyrovnat, při rovnosti náhlá smrt. Střely se ťukají Gól / Vedle.
+- V 2ball jde tlačítkem **+2** zapsat dva body najednou.
+- Souhrn → Simulace ukazuje ligový zápis o utkání s kapitány, klíči a penaltami. Výsledek zůstane vidět i v rozpisu.
+- Nový žebříček **Simulace ligy – penalty**: střelba, chytání a celková úspěšnost.
+- Starší tréninky si původní simulaci nechávají.
+
+**Nápovědy a pauzy**
+- Nápověda disciplíny pod otazníkem je teď krátký **tahák**: pár řádků s ikonou (co děláš, co se počítá, na co pozor, střídání, co zapsat).
+- **Pauza** začne sama po dohrání utkání před ní a je vidět jako lišta pod hlavičkou na každé stránce, s odpočtem.
+- V Moje hry jde kolo, které je na řadě, otevřít zlatým tlačítkem Otevřít nebo ťuknutím na kartu.
+- Souhrn tréninku započítává legy a góly simulace do G± a L+ / L−.
+
+**Opravy**
+- Čára „málo dat“ v žebříčku je jedna rovnoměrně čárkovaná čára.
+- Nápověda rozhodčího už neříká, že kolo po uplynutí času končí – čas kola je orientační.
+
+**Pro adminy**
+- **Zobrazit jako hráč**: v menu účtu → Administrace se můžeš přepnout na konkrétního hráče a vidět appku jeho očima (Moje hry, zápis kapitána, penalty…). Zpět na admina ťuknutím na štítek „Jako … ×“.
+- Nové **šablony** pojmenované podle použití (typ · 2 h / 3 h · hráčů na stůl), bez Rozcvičky, se Simulací ligy; „Liga · 3 h · od 8 hráčů“ pro úplnou simulaci.
+- Tahák disciplíny upravíš v katalogu na stránce Disciplíny: druh řádku, text, pořadí a náhled.
+- V rozpisu můžeš psát zápis a pořadí na penalty **za kapitány** a do prvního potvrzeného zápisu **upravit týmy** simulace.
+
 ## 1.5.0 – 23. 11. 2026
 
 Připraven? přímo ve zrcadle stolu, jednotné barvy kol a přehlednější průběh krátkých scénářů a legů.
