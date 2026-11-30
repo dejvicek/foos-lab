@@ -23,6 +23,7 @@ import { podiumRow, Progress, RankCell } from '../components/Rank';
 import { placeAndSort, RankTh, shownSort, sortedCls, SortTh, useSort, type Sort, type SortCol } from '../components/SortTable';
 import { before, hasScores, lastDay, rankMoves, type Move } from '../../domain/moves';
 import { isClub } from '../../domain/practice';
+import { computePenaltyLadder, type PenaltyRow } from '../../domain/penaltyLadder';
 import { formatDayMonth } from '../dates';
 
 interface Props {
@@ -451,6 +452,61 @@ function SoloLadder({
   );
 }
 
+/** Simulace ligy – penalty: rozstřely, střelba, chytání a celková úspěšnost (30. 11. 2026). */
+function PenaltyTable({ rows, name, open, me }: { rows: PenaltyRow[]; name(id: PlayerId): string; open(id: PlayerId): void; me: PlayerId | null }) {
+  const official = DESC('rate');
+  const [sort, setSort] = useSort(official);
+  const shown = shownSort(sort, official);
+  const of = (v: number, n: number) => `${v} z ${n}`;
+  const share = (v: number, n: number) => (n ? pct(v / n) : '–');
+  const cols: (SortCol<PenaltyRow> & { show(r: PenaltyRow): string })[] = [
+    { key: 'name', label: 'Hráč', value: (r) => name(r.playerId), first: 'asc', show: () => '' },
+    { key: 'shootouts', label: 'Rozstřely', className: 'n', value: (r) => r.shootouts, show: (r) => String(r.shootouts) },
+    { key: 'goals', label: 'Góly', className: 'n', value: (r) => r.goals, show: (r) => of(r.goals, r.shots) },
+    { key: 'shooting', label: 'Střelba', className: 'n', value: (r) => (r.shots ? r.goals / r.shots : null), show: (r) => share(r.goals, r.shots) },
+    { key: 'saves', label: 'Chycené', className: 'n', value: (r) => r.saves, show: (r) => of(r.saves, r.faced) },
+    { key: 'keeping', label: 'Chytání', className: 'n', value: (r) => (r.faced ? r.saves / r.faced : null), show: (r) => share(r.saves, r.faced) },
+    { key: 'rate', label: 'Úspěšnost', className: 'n', value: (r) => r.rate, show: (r) => (r.rate === null ? '–' : pct(r.rate)) },
+  ];
+  const items = placeAndSort(rows.filter((r) => !r.low), rows.filter((r) => r.low), cols, sort);
+  const firstLow = items.findIndex((x) => !x.ranked);
+  return (
+    <div className="wrap">
+      <table aria-label="Simulace ligy – penalty" className="solo-table">
+        <thead>
+          <tr>
+            <RankTh sort={sort} onReset={() => setSort(null)} />
+            {cols.map((c) => (
+              <SortTh key={c.key} col={c} sort={shown} onSort={setSort} />
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map(({ r, place, ranked: isRanked }, i) => (
+            <Fragment key={r.playerId}>
+              {i === firstLow && <Cutoff cols={cols.length + 1} />}
+              <tr className={isRanked ? podiumRow(place) : 'low-data'}>
+                <td className="n rank">{isRanked ? <RankCell place={place} since={null} /> : <Progress have={r.shootouts} need={MIN_TRAININGS} />}</td>
+                <td className={sortedCls(shown, 'name')}>
+                  <button type="button" className={linkCls(me, r.playerId)} onClick={() => open(r.playerId)}>
+                    <Avatar id={r.playerId} dim={!isRanked} />
+                    {name(r.playerId)}
+                  </button>
+                </td>
+                {cols.slice(1).map((c) => (
+                  <td key={c.key} className={sortedCls(shown, c.key, 'n')}>
+                    {c.show(r)}
+                  </td>
+                ))}
+              </tr>
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function LadderPage({ store, prefs, setPrefs, navigate, me }: Props) {
   const today = todayIso();
   const { ladderRange: range, ladderView: view } = prefs;
@@ -472,6 +528,7 @@ export function LadderPage({ store, prefs, setPrefs, navigate, me }: Props) {
   const resolved = resolveRange(range, today);
   // Zápasy podle disciplín: 1 na 1 / 2 na 2 / vše (19. 11. 2026, *rozhodnutí uživatele*).
   const matchKind: MatchKindFilter = prefs.ladderMatchKind ?? 'all';
+  const penaltyRows = computePenaltyLadder(ts, range, today);
   const matchLadder = (list: typeof ts) => computeMatchLadder(list, resolved.from ?? null, resolved.to ?? null, MIN_TRAININGS, matchKind, view);
   const matchTables = prefs.ladderPart === 'matches' ? matchLadder(ts) : [];
   const matchDay = prefs.ladderPart === 'matches' ? lastDay(ts, range, today, hasScores) : null;
@@ -606,6 +663,13 @@ export function LadderPage({ store, prefs, setPrefs, navigate, me }: Props) {
               </section>
             ))}
           </div>
+        </>
+      )}
+      {prefs.ladderPart === 'matches' && penaltyRows.length > 0 && (
+        <>
+          <h2>Simulace ligy – penalty</h2>
+          <p className="note">Rozstřel penalt ligy: střelba = góly ze střel, chytání = chycené ze střel na hráče, úspěšnost = obojí dohromady.</p>
+          <PenaltyTable rows={penaltyRows} name={name} open={open} me={me} />
         </>
       )}
         </>

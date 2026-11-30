@@ -306,4 +306,28 @@ describe('posun v pořadí a moje jméno (20. 11. 2026)', () => {
     await user.click(within(places).getByRole('button', { name: /1v1/ }));
     expect(window.location.hash).toBe('#/ladder/player/X/match/singles');
   });
+  it('Simulace ligy – penalty: tabulka se sloupci a čárou pod Zápasy podle disciplín (30. 11. 2026)', async () => {
+    const shots = [
+      { id: 's0', leg: 1, seq: 0, shooter: 'X', keeper: 'Y', goal: true, at: 0 },
+      { id: 's1', leg: 1, seq: 1, shooter: 'Y', keeper: 'X', goal: false, at: 0 },
+    ];
+    const tp = {
+      ...training('tp', '2026-10-29', 'team', ['X', 'Y']),
+      league: { length: 'short' as const, home: ['X'], guest: ['Y'], homeCaptain: 'X', guestCaptain: 'Y', penaltyFirst: 'home' as const, at: 0 },
+      lineups: { 'pen|home': { order: ['X'] }, 'pen|guest': { order: ['Y'] } },
+      penaltyShots: shots,
+    };
+    render(<App repo={memoryRepository({ players, trainings: [t1, t2, t2b, t3, tp] })} />);
+    const table = await screen.findByRole('table', { name: 'Simulace ligy – penalty' });
+    expect(screen.getByRole('heading', { name: 'Simulace ligy – penalty' })).toBeInTheDocument();
+    for (const h of ['Hráč', 'Rozstřely', 'Góly', 'Střelba', 'Chycené', 'Chytání', 'Úspěšnost']) {
+      expect(within(table).getByRole('columnheader', { name: new RegExp(h) })).toBeInTheDocument();
+    }
+    const xRow = within(table).getAllByRole('row')[rowOf(table, 'Xaver')];
+    expect(xRow).toHaveTextContent('1 z 1');
+    expect(xRow).toHaveTextContent('100 %');
+    // 1 rozstřel < 3: pod čárou s tečkami postupu
+    expect(within(xRow).getByTitle('1 ze 3 tréninků')).toBeInTheDocument();
+    expect(table.querySelector('.cutoff, .ladder-rule, tr.cut')).not.toBeNull();
+  });
 });
