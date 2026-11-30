@@ -66,3 +66,35 @@ describe('simulace ligy čeká na zápis (30. 11. 2026)', () => {
     expect(activeFor([ended], 'a', NOW)).toBeNull();
   });
 });
+
+describe('simulace ligy: remíza čeká na penalty (30. 11. 2026)', () => {
+  it('remíza bez vítěze penalt běží dál a „Tvůj trénink“ se ještě neukáže', async () => {
+    const { leagueTeams, lineupKey } = await import('../domain/league');
+    const { legIds } = await import('../domain/matchFormat');
+    const { runningTraining, myFinishedToday } = await import('./active');
+    const players = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const { first, second } = leagueTeams(players);
+    const conf = (l: object) => ({ ...l, confirmedAt: 1 });
+    const t0 = t({
+      date: '2026-11-02',
+      attendees: players,
+      plan: { simShort: 1 },
+      league: { length: 'short', home: first, guest: second, homeCaptain: first[0], guestCaptain: second[0], at: 1 },
+      lineups: {
+        [lineupKey('1-2', 'guest')]: conf({ keys: second.slice(0, 4) }),
+        [lineupKey('1-2', 'home')]: conf({ keys: first.slice(0, 4) }),
+        [lineupKey('3-4', 'home')]: conf({ choice: 'singles', picks: { 3: [first[0]], 4: [first[1]] } }),
+        [lineupKey('3-4', 'guest')]: conf({ picks: { 3: [second[0]], 4: [second[1]] } }),
+      },
+    });
+    const s = buildSchedule(t0);
+    const ms = s.matches.filter((m) => m.block === 'sim').sort((x, y) => x.round - y.round);
+    const w = ['home', 'guest', 'home', 'guest'];
+    const scores = Object.fromEntries(ms.flatMap((m, i) => legIds(m).slice(0, 2).map((id) => [id, w[i] === 'home' ? { ga: 6, gb: 2 } : { ga: 2, gb: 6 }])));
+    const times = Object.fromEntries(queueOf(s).flatMap((e) => (e.kind === 'item' ? [[e.id, { startedAt: NOW - 50_000, endedAt: NOW - 40_000 }]] : [])));
+    const tie = { ...t0, scores, playTimes: { training: { startedAt: NOW - 60_000 }, ...times } };
+    expect(runningTraining([tie], NOW)?.id).toBe('t1');
+    expect(activeFor([tie], 'a', NOW)?.training.id).toBe('t1');
+    expect(myFinishedToday([tie], 'a', NOW)).toBeNull();
+  });
+});

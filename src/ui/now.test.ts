@@ -69,12 +69,33 @@ describe('štítek tréninku v seznamu (podle skutečnosti, ne hodin)', () => {
   });
 
   it('běží (odehraná kola se sbalí) jen zahájený, nedohraný a ne starší než 12 h; proběhlý ne (19. 11. 2026)', () => {
-    const run = (t: Training, now: Date) => trainingRunning(t, trainingQueue(t, now.getTime(), buildSchedule(t)).states, now.getTime());
+    const run = (t: Training, now: Date) => {
+      const s = buildSchedule(t);
+      const { queue, states } = trainingQueue(t, now.getTime(), s);
+      return trainingRunning(t, s, queue, states, now.getTime());
+    };
     expect(run(base, at(19, 0))).toBe(false); // nezahájený
     const started = { ...base, playTimes: { training: { startedAt: at(18, 5).getTime() }, [ids[0]]: { startedAt: at(18, 6).getTime(), endedAt: at(18, 14).getTime() } } };
     expect(run(started, at(18, 20))).toBe(true);
     expect(run(started, new Date(2026, 10, 4, 18, 20))).toBe(false); // proběhl včera, konec nikdo nepotvrdil
     const done = { ...base, playTimes: Object.fromEntries([['training', { startedAt: at(18, 0).getTime() }], ...ids.map((id) => [id, { startedAt: at(18, 1).getTime(), endedAt: at(18, 2).getTime() }])]) };
     expect(run(done, at(19, 0))).toBe(false); // vše dohráno
+  });
+});
+
+describe('štítek a běh tréninku se simulací ligy (30. 11. 2026)', () => {
+  it('fáze čeká na zápis sestav: ne „Dnes, dohráno“, trénink běží', async () => {
+    const { leagueTeams } = await import('../domain/league');
+    const { first, second } = leagueTeams(H(8));
+    const at = new Date(2026, 10, 30, 18, 30);
+    const t: Training = {
+      ...training('t1', '2026-11-30', 'team', H(8), 2), format: 'custom', durationMin: 60, plan: { simShort: 1 }, lockedRounds: [], breaks: [],
+      league: { length: 'short', home: first, guest: second, homeCaptain: first[0], guestCaptain: second[0], at: 1 },
+      playTimes: { training: { startedAt: at.getTime() - 600_000 } },
+    };
+    expect(liveTag(t, 'X', at)).not.toBe('Dnes, dohráno');
+    const s = buildSchedule(t);
+    const { queue, states } = trainingQueue(t, at.getTime(), s);
+    expect(trainingRunning(t, s, queue, states, at.getTime())).toBe(true);
   });
 });
