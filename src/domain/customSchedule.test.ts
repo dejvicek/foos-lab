@@ -217,3 +217,32 @@ describe('trénink na 1 stůl', () => {
     }
   });
 });
+
+describe('cvičení s koly navíc (8. 12. 2026)', () => {
+  const groupsOf = (r: ScheduleRow) => r.cells.flatMap((c) => (c?.type === 'group' ? [c.players] : []));
+  it('3. 12. 2026: 4 hráči, 2 stoly, Přihrávky na pětce 4× – v každém kole oba stoly', () => {
+    const r = playRows(custom(4, 2, { plan: { warmupPasses: 4 } }));
+    expect(r.map((x) => groupsOf(x).length)).toEqual([2, 2, 2, 2]);
+  });
+  it('n=4..13, 2–4 stoly: volný stůl jen když nikdo nečeká (dvojice), každý aspoň jednou', () => {
+    for (let n = 4; n <= 13; n++)
+      for (const tables of [2, 3, 4] as TableCount[])
+        for (const id of ['warmupPasses', 'chain'] as const)
+          for (const extra of [1, 2, 3]) {
+            const rs = playRows(custom(n, tables, { plan: { [id]: drillRoundsNeeded(n, tables) + extra } }));
+            const label = `${id} n=${n} t=${tables} +${extra}`;
+            for (const x of rs) if (groupsOf(x).length < tables) expect(x.waiting.length, label).toBeLessThan(2);
+            const played = new Set(rs.flatMap((x) => groupsOf(x).flat()));
+            expect(played.size, label).toBe(n);
+          }
+  });
+  it('bez kol navíc beze změny: každý jednou (nejvýš jeden navíc jako partner lichého)', () => {
+    for (let n = 4; n <= 13; n++)
+      for (const tables of [2, 3, 4] as TableCount[]) {
+        const rs = playRows(custom(n, tables, { plan: { warmupPasses: drillRoundsNeeded(n, tables) } }));
+        const all = rs.flatMap((x) => groupsOf(x).flat());
+        expect(new Set(all).size, `n=${n} t=${tables}`).toBe(n);
+        expect(all.length, `n=${n} t=${tables}`).toBeLessThanOrEqual(n + 1);
+      }
+  });
+});
