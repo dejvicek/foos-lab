@@ -31,7 +31,8 @@ export const configChanged = (a: Training, b: Training) =>
   JSON.stringify(a.simTeams) !== JSON.stringify(b.simTeams) ||
   a.durationMin !== b.durationMin ||
   JSON.stringify(a.plan) !== JSON.stringify(b.plan) ||
-  a.lockedRounds !== b.lockedRounds;
+  // Obsahem: zamknutí při otevření úpravy dá nové pole i se stejnými koly (8. 12. 2026).
+  JSON.stringify(a.lockedRounds) !== JSON.stringify(b.lockedRounds);
 
 /** Jedna úprava nastavení: přeplánování kol a srovnání týmů simulace (PRD 4.6, 5.3). */
 export function prepareEdit(before: Training, input: Training): Training {
@@ -51,6 +52,15 @@ export function commitEdit(store: AppStore, original: Training, next: Training, 
   if (configChanged(original, next)) store.updateTrainingConfig(pruneEntries(next));
   else store.saveTraining(next);
   return true;
+}
+
+/**
+ * Úprava z průvodce nad aktuálním tréninkem (8. 12. 2026): nastavení z průvodce (kopie z otevření), výsledky, časy,
+ * průběh her a liga z tréninku, jak je teď – co se zapsalo během úpravy, se nepřepíše ani nesmaže.
+ */
+export function withLatestEntries(latest: Training, wizard: Training): Training {
+  const { scores, soloResults, soloAttempts, events, playTimes, league, lineups, penaltyShots } = latest;
+  return { ...wizard, scores, soloResults, soloAttempts, events, playTimes, league, lineups, penaltyShots };
 }
 
 /**

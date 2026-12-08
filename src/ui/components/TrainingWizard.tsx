@@ -113,7 +113,9 @@ export function TrainingWizard({ initial, mode, running, players, trainings, onA
       </p>
       {running && (
         <p className="wizard-running" role="note">
-          Trénink běží – odehraná kola zůstávají, přeplánuje se jen zbytek.
+          {draft.format === 'custom'
+            ? 'Trénink běží – odehraná kola zůstávají, přeplánuje se jen zbytek.'
+            : 'Trénink běží – uložením změny se celý rozpis přegeneruje od začátku. Skóre, výsledky a změřené časy, které do nového rozpisu nesedí, se smažou (appka se před uložením zeptá).'}
         </p>
       )}
       <div className="wizard-panel">

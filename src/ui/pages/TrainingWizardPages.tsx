@@ -10,7 +10,7 @@ import { catalogMins } from '../../domain/disciplines';
 import type { Training } from '../../domain/types';
 import { TrainingWizard } from '../components/TrainingWizard';
 import { nextHalfHour, todayIso } from '../dates';
-import { commitEdit, commitRunningEdit } from '../trainingEdit';
+import { commitEdit, commitRunningEdit, withLatestEntries } from '../trainingEdit';
 import { lockStarted } from '../../domain/lockStarted';
 import type { AppStore } from '../useAppState';
 import type { Route } from '../useHashRoute';
@@ -81,10 +81,11 @@ export function EditTrainingPage({ store, id, navigate, viewer }: { store: AppSt
       onCancel={() => navigate({ page: 'training', id })}
       onFinish={(t) => {
         if (!running) return void (commitEdit(store, training, t) && navigate({ page: 'training', id }));
-        // Mezitím zahájená kola (jiný telefon) se zamknou taky, ať jejich časy nezmizí.
-        const latest = lockStarted(store.data.trainings.find((x) => x.id === id) ?? training);
-        const edited = latest.lockedRounds.length > t.lockedRounds.length ? { ...t, lockedRounds: latest.lockedRounds } : t;
-        if (commitRunningEdit(store, training, edited)) navigate({ page: 'training', id });
+        // Výsledky a časy z aktuálního tréninku (mohly přibýt během úpravy); mezitím zahájená kola se zamknou taky.
+        const latest = store.data.trainings.find((x) => x.id === id) ?? training;
+        const locked = lockStarted(latest).lockedRounds;
+        const edited = withLatestEntries(latest, locked.length > t.lockedRounds.length ? { ...t, lockedRounds: locked } : t);
+        if (commitRunningEdit(store, latest, edited)) navigate({ page: 'training', id });
       }}
     />
   );

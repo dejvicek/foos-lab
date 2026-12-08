@@ -3,7 +3,8 @@ import { lockStarted } from '../domain/lockStarted';
 import { queueOf } from '../domain/queue';
 import { soloKey } from '../domain/solo';
 import type { Training } from '../domain/types';
-import { commitRunningEdit } from './trainingEdit';
+import { commitRunningEdit, withLatestEntries } from './trainingEdit';
+import { entryKeep } from '../domain/training';
 import type { AppStore } from './useAppState';
 import { H } from '../test/fixtures';
 
@@ -54,5 +55,34 @@ describe('commitRunningEdit (8. 12. 2026)', () => {
     expect(commitRunningEdit(s as unknown as AppStore, original, { ...original, date: '2026-12-04' })).toBe(true);
     expect(s.saveTraining).toHaveBeenCalled();
     expect(s.updateTrainingConfig).not.toHaveBeenCalled();
+  });
+});
+
+describe('oprava po kontrole (8. 12. 2026)', () => {
+  it('withLatestEntries: nastavení z průvodce, výsledky, časy a liga z aktuálního tréninku', () => {
+    const opened = lockStarted(played());
+    const latest = { ...played(), scores: { x: { ga: 1, gb: 0 } }, playTimes: { ...played().playTimes, y: { startedAt: 99 } } };
+    const wizard = { ...opened, plan: { warmupPasses: 4, simShort: 1 }, startTime: '19:30' };
+    const m = withLatestEntries(latest, wizard);
+    expect(m.plan).toEqual({ warmupPasses: 4, simShort: 1 });
+    expect(m.startTime).toBe('19:30');
+    expect(m.scores).toEqual({ x: { ga: 1, gb: 0 } });
+    expect(m.playTimes?.y).toEqual({ startedAt: 99 });
+    expect(m.lockedRounds).toBe(wizard.lockedRounds);
+  });
+  it('zamčená kola se porovnávají obsahem: jen začátek = uložení bez mazání', () => {
+    const original = lockStarted(played());
+    const s = store();
+    const edited = { ...original, lockedRounds: original.lockedRounds.map((l) => ({ ...l })), startTime: '19:30' };
+    expect(commitRunningEdit(s as unknown as AppStore, original, edited)).toBe(true);
+    expect(s.saveTraining).toHaveBeenCalled();
+    expect(s.updateTrainingConfig).not.toHaveBeenCalled();
+  });
+  it('entryKeep: ponechá všechna místa rozpisu (i legy a výsledky, které zařízení ještě nemá)', () => {
+    const t = { ...base, plan: { warmupPasses: 1, normal: 1 }, matchFormats: { normal: { bestOf: 3, legTo: 6 } } } as Training;
+    const k = entryKeep(t);
+    const m = buildSchedule(t).matches[0];
+    expect(k.scores).toEqual(expect.arrayContaining([m.id, `${m.id}#2`, `${m.id}#3`]));
+    expect(k.solo.length).toBe(4);
   });
 });

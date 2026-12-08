@@ -2,13 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { markReady, shouldAutoStart } from '../domain/queue';
 import { baseMatchId } from '../domain/matchFormat';
 import { isClub } from '../domain/practice';
-import { isEmptyScore, setAttempts, setSolo } from '../domain/training';
+import { entryKeep, isEmptyScore, setAttempts, setSolo } from '../domain/training';
 import { tapDelta, tapDrill } from '../domain/drillTap';
 import { streakLimitSec, streakTap, trainingStreak } from '../domain/streak';
 import type { SoloMetricDef } from '../domain/solo';
 import type { CatalogData } from '../domain/catalog';
 import { bump, bumpTwo, tapMax } from '../domain/legState';
-import { parseSoloKey } from '../domain/solo';
 import type { GameEvent, LeagueSetup, LeagueSide, Lineup, Match, MatchId, PenaltyShot, Player, PlayerId, PlayTime, Score, SoloKey, Training } from '../domain/types';
 import { lineupKey, reconcileSetup, setupPhases } from '../domain/league';
 import { phaseStatus } from '../domain/lineup';
@@ -590,12 +589,10 @@ export function useAppState(
         cancelPending(t.id, stillValid, t);
         update((d) => ({ ...d, trainings: upsert(d.trainings, t) }));
         enqueue({ kind: 'saveTraining', training: configOf(t), expected: t.version });
-        enqueue({ kind: 'replaceScores', trainingId: t.id, keep: Object.keys(t.scores) });
-        enqueue({
-          kind: 'replaceSolo',
-          trainingId: t.id,
-          keep: Object.entries(t.soloResults).flatMap(([playerId, ms]) => Object.keys(ms).map((key) => ({ playerId, key, metric: parseSoloKey(key).metric }))),
-        });
+        // Ponechá všechna místa nového rozpisu, ne jen to, co zná zařízení (výsledky z jiných telefonů zůstanou).
+        const keep = entryKeep(t);
+        enqueue({ kind: 'replaceScores', trainingId: t.id, keep: keep.scores });
+        enqueue({ kind: 'replaceSolo', trainingId: t.id, keep: keep.solo });
       },
       bumpScore: (trainingId: string, match: Match, field: keyof Score, delta: number) => {
         const t = dataRef.current.trainings.find((x) => x.id === trainingId);

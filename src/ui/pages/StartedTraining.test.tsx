@@ -95,6 +95,12 @@ describe('běžící trénink jde upravit – odehraná kola zůstanou (8. 12. 2
     expect(repo.snapshot().trainings[0].lockedRounds).toEqual(locked);
   });
 
+  it('klasický běžící trénink: poznámka o přegenerování (zamčená kola nemá)', async () => {
+    window.location.hash = '#/trainings/t1/settings';
+    render(<App repo={memoryRepository({ players, trainings: [{ ...running(), format: 'classic' }] })} />);
+    expect(await screen.findByRole('note')).toHaveTextContent('Trénink běží – uložením změny se celý rozpis přegeneruje od začátku.');
+  });
+
   it('nezahájený trénink upravit jde, bez upozornění', async () => {
     window.location.hash = '#/trainings/t1/settings';
     render(<App repo={memoryRepository({ players, trainings: [t] })} />);

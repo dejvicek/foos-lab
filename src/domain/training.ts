@@ -164,6 +164,17 @@ export function lostEntries(before: Training, after: Training): LostEntries {
 }
 
 /** Nechá jen skóre a výsledky, které v rozpisu tréninku mají místo. */
+/**
+ * Co při uložení nastavení ponechat v databázi (8. 12. 2026): všechna místa nového rozpisu – skóre všech legů a
+ * výsledky všech skupin, i ty, které zařízení ještě nemá (zapsal je mezitím jiný telefon). Smaže se jen to, co do
+ * rozpisu nepatří. Bez rozpisu (málo hráčů) jen to, co zařízení zná.
+ */
+export function entryKeep(t: Training): { scores: MatchId[]; solo: SoloSlot[] } {
+  const s = built(t);
+  if (!s) return { scores: Object.keys(t.scores), solo: filledSolo(t) };
+  return { scores: s.matches.flatMap((m) => legIds(m)), solo: soloSlots(s) };
+}
+
 export function pruneEntries(t: Training): Training {
   const ids = matchIds(t);
   const keys = soloKeys(t);
