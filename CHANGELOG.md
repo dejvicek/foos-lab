@@ -9,6 +9,22 @@
 Když nová verze nesmí běžet vedle starší (jiný rozpis nebo databáze), zvyšuje se navíc `COMPAT` v `src/version.ts`.
 Ke každé vydané verzi patří záznam tady a git tag `vX.Y.Z` na `main`; z tagu se appka nasadí a vznikne GitHub Release s tímto záznamem. Postup je v README → Vydání nové verze.
 
+## 1.7.0 – 8. 12. 2026
+
+Běžící trénink jde doplnit bez ztráty odehraného, simulaci ligy jde ukončit a při zápisu sestavy je vidět celá simulace.
+
+**Úprava běžícího tréninku**
+- **Upravit nastavení** u běžícího tréninku už nepřegeneruje celý rozpis. Kola, ve kterých se už hrálo (nebo se hlásilo Připraven), zůstávají i s výsledky a časy; přeplánuje se jen zbytek. Jde tak přidat další disciplínu nebo simulaci, ubrat kola nebo přidat hráče, který přišel později.
+- V kroku Disciplíny je u disciplíny „odehráno N“ a počet vedle jsou kola navíc za nimi.
+
+**Simulace ligy**
+- Při zápisu sestavy je pod výběrem klíčů **celá simulace**: který tvůj hráč hraje který zápas podle klíčů, soupeř (jakmile ho potvrdí) a výsledky odehraných fází. Na telefonu je přehled sbalený.
+- Organizátor může simulaci **ukončit**, třeba když týmu chybí hráči na další fázi (appka na to upozorní). Další zápasy se nehrají, výsledek se spočítá z odehraných, při remíze rozhodnou penalty.
+
+**Opravy**
+- Když má cvičení víc kol, než je potřeba na vystřídání, hrají se všechny stoly – volný stůl nezůstane, když někdo čeká.
+- V 2ball je na notebooku tlačítko +2 pod skóre, řada gólů se už nerozhazuje.
+
 ## 1.6.0 – 30. 11. 2026
 
 Simulace ligy jako opravdový ligový zápas – kapitáni, zápis po fázích a penalty. Nápovědy disciplín jako krátký tahák a pauza jako lišta na každé stránce.
