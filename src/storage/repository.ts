@@ -161,6 +161,11 @@ export interface Repository {
   setLeagueTeams(trainingId: string, s: LeagueSetup): Promise<LeagueSetup>;
   /** Los rozstřelu: kdo střílí první; platí první zapsaný. */
   setPenaltyFirst(trainingId: string, side: LeagueSide): Promise<LeagueSetup>;
+  /**
+   * Ukončení simulace (migrace 35, zakladatel / admin): `phases` = počet fází potvrzených oběma stranami. Platí první
+   * zápis; když mezitím přibyla potvrzená fáze, server odmítne jako zastaralý trénink (FL409).
+   */
+  endLeague(trainingId: string, phases: number): Promise<LeagueSetup>;
   /** Sestava fáze (rozpracovaná, nebo s `confirm` potvrzená – ta je pak neměnná). Vrací uloženou. */
   saveLineup(trainingId: string, phaseId: string, side: LeagueSide, l: Lineup, confirm: boolean): Promise<Lineup>;
   /** Střela rozstřelu; jedinečné je místo (leg, seq) i `id`, opakování nic nezdvojí. Vrací uloženou střelu. */

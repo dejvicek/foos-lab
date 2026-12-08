@@ -3,6 +3,7 @@ import { legIds } from './matchFormat';
 import { buildSchedule } from './schedule';
 import { leagueTeams, lineupKey } from './league';
 import { leagueSheet } from './leagueSheet';
+import { currentPhase } from './lineup';
 import { computeStandings } from './standings';
 import { canTapPenalty, canWriteLineup } from './my';
 import type { Lineup, PenaltyShot, Training } from './types';
@@ -145,5 +146,37 @@ describe('leagueSheet', () => {
     const t = base({ plan: { simFull: 1 } });
     // bez 8 hráčů je zkrácená; kontrola čísla řádku jen u zkrácené
     expect(leagueSheet(t, buildSchedule(t))!.rows.at(-1)!.no).toBe(5);
+  });
+});
+
+describe('ukončená simulace (8. 12. 2026)', () => {
+  const ended = (endedAfter: number, lineups = { [lineupKey('1-2', 'guest')]: base().lineups![lineupKey('1-2', 'guest')], [lineupKey('1-2', 'home')]: base().lineups![lineupKey('1-2', 'home')] }) =>
+    base({ league: { ...setup, endedAfter }, lineups });
+  it('po 1. fázi: zápasy 3–4 se nehrály, výsledek z odehraných', () => {
+    const t = played(ended(1), ['home', 'home']);
+    const sh = leagueSheet(t, buildSchedule(t))!;
+    expect(sh.rows.map((r) => r.state)).toEqual(['done', 'done', 'skipped', 'skipped', 'tieOnly']);
+    expect(sh.points).toEqual([2, 0]);
+    expect(sh.winner).toBe('home');
+    expect(sh.tie).toBe(false);
+  });
+  it('po 1. fázi 1 : 1: rozhodnou penalty', () => {
+    const t = played(ended(1), ['home', 'guest']);
+    const sh = leagueSheet(t, buildSchedule(t))!;
+    expect(sh.tie).toBe(true);
+    expect(sh.winner).toBeNull();
+  });
+  it('před první fází: bez výsledku a bez penalt', () => {
+    const t = ended(0, {});
+    const sh = leagueSheet(t, buildSchedule(t))!;
+    expect(sh.rows.slice(0, -1).every((r) => r.state === 'skipped')).toBe(true);
+    expect(sh.tie).toBe(false);
+    expect(sh.winner).toBeNull();
+  });
+  it('rozpis má jen odehrané fáze a další fáze není na řadě', () => {
+    const t = ended(1);
+    const rows = buildSchedule(t).sections.flatMap((s) => s.rows).filter((r) => r.league);
+    expect(rows.map((r) => r.league!.phaseId)).toEqual(['1-2']);
+    expect(currentPhase(t.league!, t.lineups ?? {})).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { PENALTY_PHASE, keyLabel, keysPerTeam, leaguePhases, lineupKey } from './league';
+import { PENALTY_PHASE, keyLabel, keysPerTeam, leaguePhases, lineupKey, setupPhases } from './league';
 import { penaltyState, type PenaltyState } from './penalty';
 import { matchResult } from './simSheet';
 import type { DisciplineId, LeagueSetup, LeagueSide, PlayerId, Schedule, Training } from './types';
@@ -16,8 +16,11 @@ export interface LeagueSheetRow {
   guestKeys?: string;
   home: PlayerId[];
   guest: PlayerId[];
-  /** writing = sestavy fáze ještě nejsou potvrzené, waiting = před losem, tieOnly = penalty, které se hrají jen při shodě. */
-  state: 'done' | 'playing' | 'writing' | 'waiting' | 'tieOnly';
+  /**
+   * writing = sestavy fáze ještě nejsou potvrzené, waiting = před losem, tieOnly = penalty, které se hrají jen při shodě,
+   * skipped = fáze po ukončení simulace (nehrála se, 8. 12. 2026).
+   */
+  state: 'done' | 'playing' | 'writing' | 'waiting' | 'tieOnly' | 'skipped';
   points: [number, number] | null;
   games: [number, number] | null;
   legs: [number, number][];
@@ -30,7 +33,7 @@ export interface LeagueSheet {
   games: [number, number];
   penalty: PenaltyState | null;
   winner: LeagueSide | null;
-  /** Všechny zápasy dohrané a body rovně: rozhodují penalty. */
+  /** Všechny hrané zápasy dohrané (aspoň jeden) a body rovně: rozhodují penalty. */
   tie: boolean;
 }
 
@@ -41,17 +44,26 @@ export function leagueSheet(t: Training, schedule: Schedule): LeagueSheet | null
   if (!setup) return null;
   const scores = t.scores ?? {};
   const phases = leaguePhases(setup.length, keysPerTeam(setup));
+  const playedPhases = setupPhases(setup).length;
   const statusOf = new Map(
     schedule.sections.flatMap((s) => s.rows).flatMap((r) => (r.league ? [[r.league.phaseId, r.league.status] as const] : [])),
   );
   const points: [number, number] = [0, 0];
   const games: [number, number] = [0, 0];
   let done = 0;
+  let counted = 0;
   const rows: LeagueSheetRow[] = [];
 
-  for (const phase of phases) {
+  for (const [i, phase] of phases.entries()) {
     const status = statusOf.get(phase.id) ?? 'pending';
     for (const def of phase.matches) {
+      // Ukončená simulace: zápasy dalších fází se nehrály a do výsledku se nepočítají.
+      if (i >= playedPhases) {
+        const keys = def.kind === 'keys' ? { homeKeys: keysOf('home', def.homeKeys), guestKeys: keysOf('guest', def.guestKeys) } : {};
+        rows.push({ no: def.no, phaseId: phase.id, label: `Zápas ${def.no}`, ...keys, discipline: null, home: [], guest: [], state: 'skipped', points: null, games: null, legs: [] });
+        continue;
+      }
+      counted++;
       const m = status === 'confirmed' ? schedule.matches.find((x) => x.block === 'sim' && x.round === def.no) : undefined;
       const keys = def.kind === 'keys' ? { homeKeys: keysOf('home', def.homeKeys), guestKeys: keysOf('guest', def.guestKeys) } : {};
       const base = { no: def.no, phaseId: phase.id, label: `Zápas ${def.no}`, ...keys };
@@ -75,7 +87,8 @@ export function leagueSheet(t: Training, schedule: Schedule): LeagueSheet | null
     }
   }
 
-  const tie = done === rows.length && points[0] === points[1];
+  const allDone = counted > 0 && done === counted;
+  const tie = allDone && points[0] === points[1];
   let penalty: PenaltyState | null = null;
   let winner: LeagueSide | null = null;
   let penRow: LeagueSheetRow = {
@@ -112,7 +125,7 @@ export function leagueSheet(t: Training, schedule: Schedule): LeagueSheet | null
       games: penalty ? [penalty.legsWon.home, penalty.legsWon.guest] : null,
       legs: penalty ? penalty.legs.filter((l) => l.shots.length).map((l): [number, number] => [l.home, l.guest]) : [],
     };
-  } else if (done === rows.length) {
+  } else if (allDone) {
     winner = points[0] > points[1] ? 'home' : 'guest';
   }
   rows.push(penRow);

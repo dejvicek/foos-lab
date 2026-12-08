@@ -10,7 +10,7 @@ import { pauseRows, type RoundStatus } from '../roundState';
 import { keepLast, rowGoal, rowMinutes, rowName } from '../scheduleView';
 import { canWriteLineup, myAssignments, type Assignment, type Viewer } from '../../domain/my';
 import type { LeagueSide, Match, MatchId, PlayerId, Schedule, Score, SoloKey, Training } from '../../domain/types';
-import { keysPerTeam, leaguePhases, lineupKey, reconcileSetup } from '../../domain/league';
+import { lineupKey, reconcileSetup, setupPhases } from '../../domain/league';
 import { currentPhase, phaseStatus } from '../../domain/lineup';
 import { leagueSheet } from '../../domain/leagueSheet';
 import { LeagueLineup, LeagueStatus, actsFor, writeForText, type LeagueActions } from './LeagueLineup';
@@ -97,7 +97,7 @@ export function MyTable(props: Props) {
   // Simulace ligy (30. 11. 2026): fáze bez potvrzených sestav nemá utkání – kapitán píše zápis, ostatní vidí stav.
   const viewer = props.viewer ?? { playerId, isAdmin: false };
   const setup = training.league ? reconcileSetup(training.league, training.attendees) : null;
-  const phases = setup ? leaguePhases(setup.length, keysPerTeam(setup)) : [];
+  const phases = setup ? setupPhases(setup) : [];
   const mySide: LeagueSide | null = setup ? (setup.home.includes(playerId) ? 'home' : setup.guest.includes(playerId) ? 'guest' : null) : null;
   const writeSide = mySide && canWriteLineup(viewer, training, mySide) ? mySide : null;
   // Organizátor / admin, který hraje a není kapitán, píše za kapitána své strany (30. 11. 2026).

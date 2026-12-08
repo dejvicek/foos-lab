@@ -17,4 +17,6 @@
 //   verze by počítala jiný rozpis a ztráty nabízela i jinde.
 // 8 (30. 11. 2026): simulace ligy (migrace 34, sim_league / sim_lineups / penalty_shots) – starší verze by
 //   simulaci ligy ukazovala jako starou simulaci ve vlnách a zápis kapitánů by neznala.
-export const COMPAT = 8;
+// 9 (8. 12. 2026): ukončení simulace ligy (league_end, migrace 35) – starší verze by ukončenou simulaci
+//   ukazovala jako čekající na zápis a rozpis by měl fáze navíc.
+export const COMPAT = 9;

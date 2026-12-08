@@ -1,7 +1,7 @@
 import { isEmptyScore } from '../domain/training';
-import { StorageError } from './errors';
+import { STALE_TRAINING, StorageError } from './errors';
 import { penaltyStatus } from '../domain/lineup';
-import { leagueTeamsProblem, lineupKey } from '../domain/league';
+import { PENALTY_PHASE, leagueTeamsProblem, lineupKey } from '../domain/league';
 import { lastShot } from '../domain/penalty';
 import type { GameEvent, LeagueSetup, Lineup, PenaltyShot, PlayTime, Score, Training } from '../domain/types';
 import { markReady } from '../domain/queue';
@@ -289,7 +289,7 @@ export function memoryRepository(
         if (!t.league) {
           checkTeams(t, s);
           // První zápis vyhrává; los píše jen setPenaltyFirst, čas je z úložiště (jako updated_at v databázi).
-          const { penaltyFirst: _p, keys: _k, ...rest } = copy(s);
+          const { penaltyFirst: _p, keys: _k, endedAfter: _e, ...rest } = copy(s);
           t.league = { ...rest, at: Date.now() };
         }
       }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
@@ -299,8 +299,9 @@ export function memoryRepository(
         if (Object.values(t.lineups ?? {}).some((l) => l.confirmedAt != null)) throw denied('týmy už nejdou měnit, sestava je potvrzená');
         checkTeams(t, s);
         const keep = t.league?.penaltyFirst;
-        const { penaltyFirst: _p, keys: _k, ...rest } = copy(s);
-        t.league = { ...rest, ...(keep ? { penaltyFirst: keep } : {}) };
+        const ended = t.league?.endedAfter;
+        const { penaltyFirst: _p, keys: _k, endedAfter: _e, ...rest } = copy(s);
+        t.league = { ...rest, ...(keep ? { penaltyFirst: keep } : {}), ...(ended !== undefined ? { endedAfter: ended } : {}) };
       }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
     setPenaltyFirst: (trainingId, side) =>
       write(() => {
@@ -308,10 +309,25 @@ export function memoryRepository(
         if (!t.league) throw denied('liga není založená');
         if (!t.league.penaltyFirst) t.league = { ...t.league, penaltyFirst: side };
       }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
+    endLeague: (trainingId, phases) =>
+      write(() => {
+        const t = trainingOr(trainingId);
+        if (!t.league) throw denied('liga není založená');
+        if (t.league.endedAfter !== undefined) return;
+        const both = new Map<string, number>();
+        for (const [key, l] of Object.entries(t.lineups ?? {})) {
+          const phase = key.slice(0, key.lastIndexOf('|'));
+          if (phase !== PENALTY_PHASE && l.confirmedAt != null) both.set(phase, (both.get(phase) ?? 0) + 1);
+        }
+        const played = [...both.values()].filter((n) => n === 2).length;
+        if (played !== phases) throw new StorageError('Simulace se mezitím změnila', true, 'trénink mezitím změnil někdo jiný', STALE_TRAINING);
+        t.league = { ...t.league, endedAfter: phases };
+      }).then((): LeagueSetup => copy(training(trainingId)!.league!)),
     saveLineup: (trainingId, phaseId, side, l, confirm) =>
       write(() => {
         const t = trainingOr(trainingId);
         if (!t.league) throw denied('liga není založená');
+        if (phaseId !== PENALTY_PHASE && t.league.endedAfter !== undefined) throw denied('simulace je ukončená');
         const key = lineupKey(phaseId, side);
         const cur = t.lineups?.[key];
         const data = ({ confirmedAt: _c, by: _b, ...rest }: Lineup) => JSON.stringify(Object.fromEntries(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1))));

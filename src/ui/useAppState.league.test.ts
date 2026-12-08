@@ -98,6 +98,18 @@ describe('useAppState – liga', () => {
     await waitFor(() => expect(result.current.saveState).toBe('idle'));
     expect(repo.snapshot().trainings[0].league?.penaltyFirst).toBe('guest');
   });
+
+  it('endLeague: odehrané = fáze potvrzené oběma, uloží se jednou; úprava týmů ukončení nesmaže (8. 12. 2026)', async () => {
+    const lineups = { [lineupKey('1-2', 'guest')]: { keys: ['c', 'd'], confirmedAt: 1 }, [lineupKey('1-2', 'home')]: { keys: ['a', 'b'], confirmedAt: 1 }, [lineupKey('3-4', 'guest')]: { picks: {}, confirmedAt: 1 } };
+    const { repo, result } = await boot({ ...t, league: setupA, lineups });
+    act(() => result.current.endLeague('t1'));
+    expect(cur(result).league?.endedAfter).toBe(1);
+    act(() => result.current.endLeague('t1'));
+    await waitFor(() => expect(result.current.saveState).toBe('idle'));
+    expect(repo.snapshot().trainings[0].league?.endedAfter).toBe(1);
+    act(() => result.current.setLeagueTeams('t1', setupB));
+    expect(cur(result).league?.endedAfter).toBe(1);
+  });
 });
 
 describe('useAppState – 2ball +2 (30. 11. 2026)', () => {

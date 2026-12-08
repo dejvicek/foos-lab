@@ -392,7 +392,7 @@ describe('Rozpis – simulace ligy (30. 11. 2026)', () => {
     simSplit: 'performance', simTeams: null, format: 'custom', durationMin: 40, plan: { simShort: 1 }, lockedRounds: [],
     createdBy: 'org', league: setup, lineups: {}, ...over,
   });
-  const actions = () => ({ saveLineup: vi.fn(), tapPenalty: vi.fn(), undoPenalty: vi.fn(), setPenaltyFirst: vi.fn(), setLeagueTeams: vi.fn() });
+  const actions = () => ({ saveLineup: vi.fn(), tapPenalty: vi.fn(), undoPenalty: vi.fn(), setPenaltyFirst: vi.fn(), setLeagueTeams: vi.fn(), endLeague: vi.fn() });
   const panel = (t: Training, viewer: Viewer, a = actions()) => {
     const r = render(<LeaguePanel training={t} schedule={buildSchedule(t)} names={names} viewer={viewer} actions={a} />);
     return { a, ...r };
@@ -449,6 +449,36 @@ describe('Rozpis – simulace ligy (30. 11. 2026)', () => {
       guest: [...second, moved],
       guestCaptain: second[1],
     });
+  });
+
+  it('ukončení simulace (8. 12. 2026): hostům chybí hráč, organizátor po potvrzení simulaci ukončí', async () => {
+    const user = userEvent.setup();
+    const { a } = panel(league({ attendees: ids.filter((p) => p !== second[3]) }), organizer);
+    expect(screen.getByRole('status')).toHaveTextContent('Hostům chybí hráči na zápasy 1–2: potřeba 4, přítomní 3. Simulaci můžeš ukončit.');
+    await user.click(screen.getByRole('button', { name: 'Ukončit simulaci' }));
+    const ask = screen.getByRole('group', { name: 'Ukončit simulaci' });
+    expect(ask).toHaveTextContent('Zápasy bez potvrzeného zápisu se nehrají.');
+    await user.click(within(ask).getByRole('button', { name: 'Zpět' }));
+    expect(a.endLeague).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Ukončit simulaci' }));
+    await user.click(within(screen.getByRole('group', { name: 'Ukončit simulaci' })).getByRole('button', { name: 'Ukončit simulaci' }));
+    expect(a.endLeague).toHaveBeenCalledWith('t1');
+  });
+
+  it('ukončení simulace: hráč vidí upozornění bez tlačítka; po ukončení poznámka místo tlačítka', () => {
+    const player: Viewer = { playerId: first[1], isAdmin: false };
+    const { unmount } = panel(league({ attendees: ids.filter((p) => p !== second[3]) }), player);
+    expect(screen.getByRole('status')).toHaveTextContent('Organizátor může simulaci ukončit.');
+    expect(screen.queryByRole('button', { name: 'Ukončit simulaci' })).toBeNull();
+    unmount();
+    const lineups = { [lineupKey('1-2', 'guest')]: { keys: second.slice(0, 4), confirmedAt: 1 }, [lineupKey('1-2', 'home')]: { keys: first.slice(0, 4), confirmedAt: 1 } };
+    const { unmount: u2 } = panel(league({ league: { ...setup, endedAfter: 1 }, lineups }), organizer);
+    expect(screen.getByText('Simulace ukončena po zápase 2.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ukončit simulaci' })).toBeNull();
+    expect(screen.queryByText(/^Zápis ·/)).toBeNull();
+    u2();
+    panel(league({ league: { ...setup, endedAfter: 0 } }), organizer);
+    expect(screen.getByText('Simulace ukončena před prvním zápasem.')).toBeInTheDocument();
   });
 
   it('úprava týmů: tým s méně než 2 hráči nejde uložit', async () => {

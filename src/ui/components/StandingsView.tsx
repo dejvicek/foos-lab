@@ -224,7 +224,7 @@ function LeagueSheetView({ training: t, schedule, names }: { training: Training;
     const ids = side === 'home' ? r.home : r.guest;
     const keys = side === 'home' ? r.homeKeys : r.guestKeys;
     const won = !!r.points && r.points[side === 'home' ? 0 : 1] > r.points[side === 'home' ? 1 : 0];
-    const ppl = ids.length ? <span className={won ? `win ${side === 'home' ? 'a' : 'b'}` : undefined}>{ids.map((p) => names[p] ?? '?').join(', ')}</span> : r.state === 'tieOnly' ? null : '…';
+    const ppl = ids.length ? <span className={won ? `win ${side === 'home' ? 'a' : 'b'}` : undefined}>{ids.map((p) => names[p] ?? '?').join(', ')}</span> : r.state === 'tieOnly' || r.state === 'skipped' ? null : '…';
     const k = keys ? <sub>{keys}</sub> : null;
     return (
       <td className={`${side === 'home' ? 'home' : 'guest'} who`}>

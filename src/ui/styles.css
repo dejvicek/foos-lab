@@ -1291,6 +1291,11 @@ button.lg-edit-btn { justify-self: start; }
 .lg-write-for button[aria-pressed='true'] { border-color: var(--k-sim); background: color-mix(in srgb, var(--k-sim) 10%, var(--surface)); }
 .league-panel .league-card { max-width: 520px; }
 .lg-edit { display: grid; gap: 8px; }
+/* Ukončení simulace (8. 12. 2026): upozornění na chybějící hráče a tlačítko organizátora. */
+.lg-end { display: grid; gap: 8px; justify-items: start; margin-top: 10px; }
+.lg-end .note { margin: 0; }
+.lg-short { color: var(--warn); font-weight: 600; }
+.lg-ended { margin: 10px 0 0; }
 .lg-edit .note { margin: 0; }
 .lg-edit-team { margin: 0; padding: 6px 12px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
 .lg-edit-team legend { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 4px; }
