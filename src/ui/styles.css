@@ -2679,3 +2679,6 @@ button.lg-go { min-height: 46px; border-radius: 10px; font-size: 16px; font-weig
 .pen-tap button.mirror-goal { min-height: 120px; font-size: 22px; font-weight: 800; }
 .pen-tap button.drill-fail { min-height: 120px; font-size: 16px; }
 .my-table > .league-card { margin-top: 8px; }
+
+/* Běžící trénink (8. 12. 2026): odehraná kola disciplíny v kroku Disciplíny, za nimi kola navíc. */
+.tt-played { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }

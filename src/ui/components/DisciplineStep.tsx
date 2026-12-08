@@ -310,6 +310,22 @@ function DisciplineTable({
     const d = def(id);
     if (d.kind === 'sim') return <span className="tt-rounds">1×</span>;
     const step = roundStep(d);
+    const done = locked[id] ?? 0;
+    // Běžící trénink (8. 12. 2026): odehraná kola jsou u názvu, počet tady = kola navíc za nimi.
+    if (done > 0)
+      return (
+        <CountStepper
+          n={(t.plan[id] ?? done) - done}
+          step={step}
+          min={0}
+          max={40}
+          lessLabel={`Ubrat kolo: ${d.name}`}
+          moreLabel={`Přidat kolo: ${d.name}`}
+          countLabel={`Počet kol: ${d.name}`}
+          format={(v) => `+${v}`}
+          onChange={(v) => editPlan({ ...t.plan, [id]: done + Math.max(0, v) })}
+        />
+      );
     return (
       <CountStepper
         n={t.plan[id] ?? 0}
@@ -447,7 +463,14 @@ function DisciplineTable({
                       <span className="tpl-drag" aria-hidden="true" title="Přetáhni na jiné místo">
                         ⠿
                       </span>
-                      {nameCell(id, true, (locked[id] ?? 0) > 0, () => editPlan({ ...t.plan, [id]: locked[id] ?? 0 }))}
+                      {nameCell(
+                        id,
+                        true,
+                        (locked[id] ?? 0) > 0,
+                        () => editPlan({ ...t.plan, [id]: locked[id] ?? 0 }),
+                        // Běžící trénink (8. 12. 2026): odehraná kola u názvu.
+                        (locked[id] ?? 0) > 0 && <span className="tt-played">{d.kind === 'sim' ? 'už běží' : `odehráno ${locked[id]}`}</span>,
+                      )}
                       <MoveButtons
                         up={{ label: `Dřív: ${d.name}`, disabled: i === 0, onClick: () => onChange(moveDiscipline(t, id, i - 1)) }}
                         down={{ label: `Později: ${d.name}`, disabled: i === chosen.length - 1, onClick: () => onChange(moveDiscipline(t, id, i + 1)) }}

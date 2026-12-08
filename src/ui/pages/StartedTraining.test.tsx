@@ -69,6 +69,22 @@ describe('běžící trénink jde upravit – odehraná kola zůstanou (8. 12. 2
     expect(repo.snapshot().trainings[0].scores).toEqual({ [first.id]: { ga: 6, gb: 2 } });
   });
 
+  it('krok Disciplíny: odehraná kola pevně („odehráno 1“), počet = kola navíc; ubrat jde až na 0', async () => {
+    const s = buildSchedule(t);
+    const [m1] = s.matches;
+    const { repo, user } = await open(running({ scores: { [m1.id]: { ga: 6, gb: 2 } } }));
+    expect(screen.getByText('odehráno 1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Počet kol: Normální leg')).toHaveTextContent('+2');
+    await user.click(screen.getByRole('button', { name: 'Ubrat kolo: Normální leg' }));
+    await user.click(screen.getByRole('button', { name: 'Ubrat kolo: Normální leg' }));
+    expect(screen.getByLabelText('Počet kol: Normální leg')).toHaveTextContent('+0');
+    expect(screen.getByRole('button', { name: 'Ubrat kolo: Normální leg' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Přidat kolo: Normální leg' }));
+    await user.click(screen.getByRole('button', { name: 'Uložit změny' }));
+    await vi.waitFor(() => expect(repo.snapshot().trainings[0].plan.normal).toBe(2));
+    expect(repo.snapshot().trainings[0].scores).toEqual({ [m1.id]: { ga: 6, gb: 2 } });
+  });
+
   it('beze změny rozpisu se uloží bez ptaní a zamčená kola zůstanou', async () => {
     const locked = lockThrough(buildSchedule(t), [], 1);
     const { repo, user } = await open(running({ lockedRounds: locked }));
