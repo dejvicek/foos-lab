@@ -50,17 +50,12 @@ export function ScorePicker({ label, match: m, score, names, disabled, onChange 
     onChange(next);
   };
 
-  const goals = (side: Side) => {
-    // BO formát: do legTo, rozhodující leg o 2 až do stropu.
-    // 2ball (30. 11. 2026): +2 může leg ukončit o bod výš (7 : 5).
-    const two = twoPoints(m);
-    const values = sim ? range(0, 2) : fiveFive ? range(5, LEG_CAP) : range(0, m.winBy2 ? legCap(m) : legTarget(m) + (two ? 1 : 0));
-    const shown = side === 'A' ? values : [...values].reverse();
-    const cur = table(side);
-    const plusTwo = two ? bumpTwo(m, s, goalKey(side) as 'ga' | 'gb') : null;
-    const twoChip = two && (
+  const two = twoPoints(m);
+  /** 2ball „+2“ (30. 11. 2026): pod skóre na straně dané strany, ať řada čísel zůstane jako u jiných zápasů (8. 12. 2026). */
+  const twoChip = (side: Side) => {
+    const plusTwo = bumpTwo(m, s, goalKey(side) as 'ga' | 'gb');
+    return (
       <button
-        key="two"
         type="button"
         className="pick-chip two"
         aria-label={`${label}: +2 ${WORD[side]}`}
@@ -70,9 +65,16 @@ export function ScorePicker({ label, match: m, score, names, disabled, onChange 
         +2
       </button>
     );
+  };
+
+  const goals = (side: Side) => {
+    // BO formát: do legTo, rozhodující leg o 2 až do stropu.
+    // 2ball (30. 11. 2026): +2 může leg ukončit o bod výš (7 : 5).
+    const values = sim ? range(0, 2) : fiveFive ? range(5, LEG_CAP) : range(0, m.winBy2 ? legCap(m) : legTarget(m) + (two ? 1 : 0));
+    const shown = side === 'A' ? values : [...values].reverse();
+    const cur = table(side);
     return (
       <div className={`pick-chips side-${side.toLowerCase()}`} role="group" aria-label={`${label}: góly ${WORD[side]}`}>
-        {side === 'B' && twoChip}
         {shown.map((v) => (
           <button
             key={v}
@@ -87,7 +89,6 @@ export function ScorePicker({ label, match: m, score, names, disabled, onChange 
             {v}
           </button>
         ))}
-        {side === 'A' && twoChip}
       </div>
     );
   };
@@ -162,6 +163,12 @@ export function ScorePicker({ label, match: m, score, names, disabled, onChange 
             <small>
               odehráno {s.ga} : {s.gb}
             </small>
+          )}
+          {two && (
+            <span className="pick-two">
+              {twoChip('A')}
+              {twoChip('B')}
+            </span>
           )}
         </div>
         {goals('B')}

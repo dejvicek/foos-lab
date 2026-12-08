@@ -1040,6 +1040,9 @@ button.pick-chip:disabled { opacity: 1; color: var(--line-strong); }
 .picker button.pick-chip[aria-pressed='true']:disabled { opacity: 0.7; }
 /* Stupnice ztrát je šedá; červený je jen zvolený počet (a popisek „ztráty“). */
 button.pick-chip.two { width: auto; padding: 0 6px; font-weight: 700; border: 1px solid var(--line-strong); }
+/* 2ball: „+2“ pod skóre, levé pro stranu vlevo, pravé vpravo (8. 12. 2026). */
+.pick-two { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
+.pick-two button.pick-chip.two { height: 26px; font-size: 14px; }
 button.pick-chip.loss { width: 22px; height: 22px; font-size: 13px; color: var(--muted); }
 .pick-losses { gap: 0; }
 button.pick-chip.loss[aria-pressed='true'] { background: var(--warn) !important; color: var(--warn-ink) !important; }
