@@ -56,6 +56,15 @@ select t.as_player(:A);
 select t.fails('domácí nepotvrdí před hosty', $q$select public.save_lineup('20000000-0000-0000-0000-000000000001', '1-2', 'home',
   '{"keys": ["10000000-0000-0000-0000-000000000003", "10000000-0000-0000-0000-000000000005"]}', true)$q$, '42501');
 select t.eq('domácí smí psát koncept', (select r.confirmed_at is null from public.save_lineup(:T, '1-2', 'home', :H12, false) r), true);
+-- Migrace 35: stejný koncept znovu řádek nepřepíše (nová verze řádku = nové ctid), jiný ano.
+create temp table draft_row on commit drop as select ctid::text c from public.sim_lineups where training_id = :T and phase = '1-2' and side = 'home';
+select public.save_lineup(:T, '1-2', 'home', :H12, false);
+select t.eq('stejný koncept znovu řádek nepřepíše',
+  (select ctid::text from public.sim_lineups where training_id = :T and phase = '1-2' and side = 'home'), (select c from draft_row));
+select public.save_lineup(:T, '1-2', 'home', '{"keys": ["10000000-0000-0000-0000-000000000005", "10000000-0000-0000-0000-000000000003"]}', false);
+select t.eq('jiný koncept se uloží',
+  (select data -> 'keys' ->> 0 from public.sim_lineups where training_id = :T and phase = '1-2' and side = 'home'), '10000000-0000-0000-0000-000000000005');
+select public.save_lineup(:T, '1-2', 'home', :H12, false);
 select t.fails('kapitán domácích nepíše za hosty', $q$select public.save_lineup('20000000-0000-0000-0000-000000000001', '1-2', 'guest', '{}', false)$q$, '42501');
 select t.as_player(:X);
 select t.fails('hráč mimo kapitány nepíše sestavu', $q$select public.save_lineup('20000000-0000-0000-0000-000000000001', '1-2', 'home', '{}', false)$q$, '42501');
@@ -92,6 +101,17 @@ select t.fails('po potvrzení hostů domácí volbu nemění', $q$select public.
   '{"choice": "singles"}', false)$q$, '42501');
 select t.eq('domácí potvrdí se stejnou volbou', (select r.data ->> 'choice' from public.save_lineup(:T, '3-4', 'home',
   '{"choice": "goalieWar", "picks": {"3": ["10000000-0000-0000-0000-000000000003"], "4": ["10000000-0000-0000-0000-000000000005"]}}', true) r), 'goalieWar');
+
+-- ── Migrace 35: ukončení simulace (zakladatel / admin), pak už jen penalty ──
+select t.as_player(:X);
+select t.fails('hráč simulaci neukončí', $q$select public.league_end('20000000-0000-0000-0000-000000000001', 2)$q$, '42501');
+select t.as_player(:ORG);
+select t.fails('ukončení se zastaralým počtem fází se odmítne', $q$select public.league_end('20000000-0000-0000-0000-000000000001', 1)$q$, 'FL409');
+select t.fails('záporný počet fází ne', $q$select public.league_end('20000000-0000-0000-0000-000000000001', -1)$q$, '22023');
+select t.eq('zakladatel ukončí po dvou fázích', (select r.data ->> 'endedAfter' from public.league_end(:T, 2) r), '2');
+select t.eq('druhé ukončení vrátí první', (select r.data ->> 'endedAfter' from public.league_end(:T, 7) r), '2');
+select t.fails('po ukončení sestava další fáze ne', $q$select public.save_lineup('20000000-0000-0000-0000-000000000001', '5', 'home', '{}', false)$q$, '42501');
+select t.eq('ukončení zůstane i s losem penalt', (select data ? 'endedAfter' from public.sim_league where training_id = :T), true);
 
 -- ── Penalty ───────────────────────────────────────────────
 select t.eq('pořadí na penalty potvrdí domácí nezávisle na hostech',
@@ -162,5 +182,10 @@ set local role authenticated;
 select t.as_player(:A);
 select t.fails('kapitán mimo přítomné sestavu nepíše', $q$select public.save_lineup('20000000-0000-0000-0000-000000000001', '2-3', 'home', '{}', false)$q$, '42501');
 select t.eq('kapitán mimo přítomné penalty ťuká', public.can_tap_penalty(:T), true);
+
+-- ── Migrace 35: pomocné kontroly práv jen pro přihlášené ──
+select t.eq('can_write_lineup bez přihlášení ne', has_function_privilege('anon', 'public.can_write_lineup(uuid, text)', 'execute'), false);
+select t.eq('can_tap_penalty bez přihlášení ne', has_function_privilege('anon', 'public.can_tap_penalty(uuid)', 'execute'), false);
+select t.eq('can_tap_penalty přihlášený smí', has_function_privilege('authenticated', 'public.can_tap_penalty(uuid)', 'execute'), true);
 
 rollback;

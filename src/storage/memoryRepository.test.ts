@@ -238,6 +238,18 @@ describe('simulace ligy (migrace 34)', () => {
     expect((await repo.setPenaltyFirst('t1', 'guest')).penaltyFirst).toBe('home');
   });
 
+  it('endLeague (migrace 35): zastaralý počet fází odmítne jako zastaralý trénink, pak platí první; další fáze ne, penalty ano', async () => {
+    const repo = await fresh();
+    await repo.setupLeague('t1', setup);
+    await repo.saveLineup('t1', '1-2', 'guest', { keys: ['d', 'e'] }, true);
+    await repo.saveLineup('t1', '1-2', 'home', lineup, true);
+    await expect(repo.endLeague('t1', 0)).rejects.toMatchObject({ permanent: true, code: 'FL409' });
+    expect((await repo.endLeague('t1', 1)).endedAfter).toBe(1);
+    expect((await repo.endLeague('t1', 5)).endedAfter).toBe(1);
+    await expect(repo.saveLineup('t1', '2-3', 'guest', { keys: [] }, false)).rejects.toMatchObject({ permanent: true });
+    await repo.saveLineup('t1', 'pen', 'home', { order: ['a'] }, true);
+  });
+
   it('saveLineup domácích před hosty odmítne StorageError; hosté pak domácí projdou', async () => {
     const repo = await fresh();
     await repo.setupLeague('t1', setup);

@@ -1,5 +1,5 @@
 import { SIM_FORMATS, formatOf, withFormat } from './matchFormat';
-import { PENALTY_PHASE, keysPerTeam, leaguePhases, lineupKey, penaltyShooters, type LeagueMatchDef, type LeaguePhase } from './league';
+import { PENALTY_PHASE, lineupKey, penaltyShooters, setupPhases, type LeagueMatchDef, type LeaguePhase } from './league';
 import { matchId } from './schedule';
 import type { DisciplineId, LeagueSetup, LeagueSide, Lineup, Match, MatchKind, PhaseStatus, PlayerId, Training } from './types';
 
@@ -12,7 +12,7 @@ export type LineupError = {
 
 const confirmed = (l?: Lineup): boolean => l?.confirmedAt != null;
 const hasChoice = (p: LeaguePhase): boolean => p.matches.some((m) => m.kind === 'pick' && m.choice);
-const phasesOf = (s: LeagueSetup): LeaguePhase[] => leaguePhases(s.length, keysPerTeam(s));
+const phasesOf = (s: LeagueSetup): LeaguePhase[] => setupPhases(s);
 const teamOf = (s: LeagueSetup, side: LeagueSide): PlayerId[] => (side === 'home' ? s.home : s.guest);
 
 /** Stav fáze v pořadí psaní: volba domácích → hosté → domácí → potvrzeno. */
@@ -51,6 +51,17 @@ export function pickSize(def: LeagueMatchDef, choice?: DisciplineId): number {
   if (choice === 'fourOnFour') return 4;
   if (choice === 'goalieWar' || choice === 'singles') return 1;
   return def.size;
+}
+
+/**
+ * Kolik různých hráčů strana potřebuje na fázi (8. 12. 2026): hráč hraje ve fázi nejvýš jeden zápas. Dokud domácí
+ * nezvolili disciplínu, počítá se ta menší (2ball 2, Goalie War / singl 1).
+ */
+export function phaseNeed(phase: LeaguePhase, choice?: DisciplineId): number {
+  return phase.matches.reduce(
+    (n, def) => n + (def.kind === 'pick' && def.choice && !choice ? Math.min(...def.choice.map((c) => pickSize(def, c))) : pickSize(def, choice)),
+    0,
+  );
 }
 
 /** Hráči strany v zápase podle sestavy (klíče, nebo volba). */

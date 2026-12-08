@@ -88,7 +88,7 @@ describe('penalty po remíze zůstanou v Rozpisu vidět', () => {
     ['notebook (tabulka)', TrainingTable],
     ['telefon (dlaždice)', RoundCards],
   ] as const)('%s: dohraný trénink (nic se nesbalí) – výsledek v panelu ligy', (_, View) => {
-    const actions = { saveLineup() {}, tapPenalty() {}, undoPenalty() {}, setPenaltyFirst() {}, setLeagueTeams() {} };
+    const actions = { saveLineup() {}, tapPenalty() {}, undoPenalty() {}, setPenaltyFirst() {}, setLeagueTeams() {}, endLeague() {} };
     const panel = <LeaguePanel training={done} schedule={s} names={props.names} viewer={{ playerId: 'H3', isAdmin: false }} actions={actions} />;
     render(<View {...props} training={done} running={false} simSetup={panel} />);
     expect(result()).toHaveTextContent('Výsledek: Tým H1 3 : 2 Tým H2 · Penalty 2 : 0 (3:0, 2:0) · Vyhrál Tým H1');

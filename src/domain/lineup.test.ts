@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keysPerTeam, leaguePhases, lineupKey } from './league';
-import { canConfirm, currentPhase, keyHolders, leagueMatches, penaltyStatus, phaseStatus, pickSize, validateLineup } from './lineup';
+import { canConfirm, currentPhase, keyHolders, leagueMatches, penaltyStatus, phaseNeed, phaseStatus, pickSize, validateLineup } from './lineup';
 import type { LeagueSetup, Lineup, Training } from './types';
 
 const home = ['h1', 'h2', 'h3', 'h4', 'h9'];
@@ -129,5 +129,17 @@ describe('leagueMatches', () => {
     expect(m).toHaveLength(1);
     expect(m[0]).toMatchObject({ kind: 'quads', discipline: 'fourOnFour', bestOf: 3, legTo: 6, finalWinBy2: true, cap: 10 });
     expect(m[0].sideA).toHaveLength(4);
+  });
+});
+
+describe('phaseNeed (8. 12. 2026)', () => {
+  it('různí hráči na fázi; bez volby menší disciplína', () => {
+    const [p12, p34, p5, , , p10] = leaguePhases('full', 4);
+    expect(phaseNeed(p12)).toBe(4);
+    expect(phaseNeed(p34)).toBe(2);
+    expect(phaseNeed(p5)).toBe(2);
+    expect(phaseNeed(p5, 'fourOnFour')).toBe(4);
+    expect(phaseNeed(p10)).toBe(1);
+    expect(phaseNeed(leaguePhases('short', 3)[0])).toBe(3);
   });
 });

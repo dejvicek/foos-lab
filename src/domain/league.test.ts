@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyLabel, keysPerTeam, leagueLength, leaguePhases, lineupKey, newSetup, reconcileSetup } from './league';
+import { keyLabel, keysPerTeam, leagueLength, leaguePhases, lineupKey, newSetup, reconcileSetup, setupPhases } from './league';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `h${i + 1}`);
 const ph = (l: 'short' | 'full', k: 2 | 3 | 4) => leaguePhases(l, k);
@@ -83,5 +83,14 @@ describe('league helpers', () => {
     expect(keyLabel('home', 3)).toBe('D');
     expect(keyLabel('guest', 0)).toBe('1');
     expect(lineupKey('1-2', 'home')).toBe('1-2|home');
+  });
+});
+
+describe('setupPhases (8. 12. 2026)', () => {
+  it('ukončená simulace má jen fáze před ukončením', () => {
+    const s = { length: 'full' as const, home: ['a', 'b', 'c', 'd'], guest: ['e', 'f', 'g', 'h'] };
+    expect(setupPhases(s).map((p) => p.id)).toEqual(['1-2', '3-4', '5', '6-7', '8-9', '10']);
+    expect(setupPhases({ ...s, endedAfter: 2 }).map((p) => p.id)).toEqual(['1-2', '3-4']);
+    expect(setupPhases({ ...s, endedAfter: 0 })).toEqual([]);
   });
 });

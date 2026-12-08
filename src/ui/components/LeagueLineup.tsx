@@ -3,6 +3,7 @@ import { discipline } from '../../domain/disciplines';
 import { keyLabel, lineupKey, penaltyShooters, type LeagueMatchDef, type LeaguePhase } from '../../domain/league';
 import { keyHolders, phaseStatus, pickSize, validateLineup, type LineupError } from '../../domain/lineup';
 import type { DisciplineId, LeagueSetup, LeagueSide, Lineup, PenaltyShot, PlayerId, Training } from '../../domain/types';
+import { LeagueOverview } from './LeagueOverview';
 
 /** Zápisy ligy (stejné podpisy jako akce AppStore). */
 export interface LeagueActions {
@@ -217,6 +218,7 @@ export function LeagueLineup({ training, setup, side, phase, names, actions, vie
             Zápas {m.no} je {pickWhat(m, undefined)}, ten se nevolí.
           </p>
         ))}
+        <LeagueOverview training={training} setup={setup} side="home" phaseId={phase.id} names={names} />
       </div>
     );
   }
@@ -264,7 +266,6 @@ export function LeagueLineup({ training, setup, side, phase, names, actions, vie
   };
   const onKeys = new Set(keyIdx.map((i) => draft.keys?.[i]).filter(Boolean));
   const subs = team.filter((p) => !onKeys.has(p));
-  const keyMatches = phase.matches.filter((m): m is Extract<LeagueMatchDef, { kind: 'keys' }> => m.kind === 'keys');
 
   return (
     <div className="league-card" role="region" aria-label="Zápis sestavy">
@@ -298,13 +299,6 @@ export function LeagueLineup({ training, setup, side, phase, names, actions, vie
               {subs.length > 1 ? 'Náhradníci' : 'Náhradník'}: {subs.map((p) => names[p] ?? '?').join(', ')}
             </p>
           )}
-          <div className="lg-pairs">
-            {keyMatches.map((m) => (
-              <div key={m.no}>
-                Zápas {m.no}: <b>{keysOf(m, side).map((i) => keyLabel(side, i)).join(' + ')}</b> proti {keysOf(m, otherSide(side)).map((i) => keyLabel(otherSide(side), i)).join(' + ')}
-              </div>
-            ))}
-          </div>
         </div>
       )}
       {picksDefs.map((def) => {
@@ -341,6 +335,7 @@ export function LeagueLineup({ training, setup, side, phase, names, actions, vie
       <button type="button" className="lg-go" onClick={confirm}>
         {side === 'home' ? 'Potvrdit a začít fázi' : 'Potvrdit zápis'}
       </button>
+      <LeagueOverview training={training} setup={setup} side={side} phaseId={phase.id} draftKeys={keyIdx.length ? draft.keys : undefined} names={names} />
     </div>
   );
 }

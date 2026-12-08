@@ -1040,6 +1040,9 @@ button.pick-chip:disabled { opacity: 1; color: var(--line-strong); }
 .picker button.pick-chip[aria-pressed='true']:disabled { opacity: 0.7; }
 /* Stupnice ztrát je šedá; červený je jen zvolený počet (a popisek „ztráty“). */
 button.pick-chip.two { width: auto; padding: 0 6px; font-weight: 700; border: 1px solid var(--line-strong); }
+/* 2ball: „+2“ pod skóre, levé pro stranu vlevo, pravé vpravo (8. 12. 2026). */
+.pick-two { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
+.pick-two button.pick-chip.two { height: 26px; font-size: 14px; }
 button.pick-chip.loss { width: 22px; height: 22px; font-size: 13px; color: var(--muted); }
 .pick-losses { gap: 0; }
 button.pick-chip.loss[aria-pressed='true'] { background: var(--warn) !important; color: var(--warn-ink) !important; }
@@ -1288,6 +1291,11 @@ button.lg-edit-btn { justify-self: start; }
 .lg-write-for button[aria-pressed='true'] { border-color: var(--k-sim); background: color-mix(in srgb, var(--k-sim) 10%, var(--surface)); }
 .league-panel .league-card { max-width: 520px; }
 .lg-edit { display: grid; gap: 8px; }
+/* Ukončení simulace (8. 12. 2026): upozornění na chybějící hráče a tlačítko organizátora. */
+.lg-end { display: grid; gap: 8px; justify-items: start; margin-top: 10px; }
+.lg-end .note { margin: 0; }
+.lg-short { color: var(--warn); font-weight: 600; }
+.lg-ended { margin: 10px 0 0; }
 .lg-edit .note { margin: 0; }
 .lg-edit-team { margin: 0; padding: 6px 12px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
 .lg-edit-team legend { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 4px; }
@@ -2671,3 +2679,31 @@ button.lg-go { min-height: 46px; border-radius: 10px; font-size: 16px; font-weig
 .pen-tap button.mirror-goal { min-height: 120px; font-size: 22px; font-weight: 800; }
 .pen-tap button.drill-fail { min-height: 120px; font-size: 16px; }
 .my-table > .league-card { margin-top: 8px; }
+
+/* Běžící trénink (8. 12. 2026): odehraná kola disciplíny v kroku Disciplíny, za nimi kola navíc. */
+.tt-played { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+
+/* Celá simulace s tímto zápisem (8. 12. 2026, návrh „cela-simulace“): přehled všech zápasů pod zápisem sestavy. */
+.lg-whole { border-radius: 10px; background: var(--bg); padding: 8px 10px 10px; min-width: 0; }
+.lg-whole > summary { cursor: pointer; font-size: 13px; font-weight: 800; display: flex; justify-content: space-between; gap: 8px; padding: 2px 0 6px; }
+.lg-whole > summary span { font-weight: 600; color: var(--muted); margin-left: auto; }
+.lg-whole section { display: grid; gap: 3px; }
+.lg-whole ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.lg-ph { margin: 8px 0 0; display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.lg-whole section:first-of-type .lg-ph { margin-top: 0; }
+.lg-om { display: grid; grid-template-columns: 22px minmax(0, 1.2fr) auto minmax(0, 1fr); gap: 8px; align-items: center; padding: 5px 8px; border-radius: 8px; background: var(--surface); font-size: 13.5px; }
+.lg-om.cur { outline: 2px solid var(--k-sim); outline-offset: -2px; }
+.lg-om.done { background: transparent; color: var(--muted); }
+.lg-om .no { font-weight: 800; color: var(--muted); text-align: center; }
+.lg-om .me, .lg-om .op { min-width: 0; }
+.lg-om .op { text-align: right; color: var(--muted); }
+.lg-om .vs { color: var(--muted); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.lg-om.done .vs { color: var(--ink); font-weight: 800; font-size: 13.5px; }
+.lg-om .pick { grid-column: 2 / 5; font-style: italic; color: var(--muted); }
+.lg-om b.chg { box-shadow: inset 0 -2px 0 var(--k-sim); }
+.lg-pl { white-space: nowrap; }
+.lg-k { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 5px; font-size: 10.5px; font-weight: 800; margin-right: 4px; vertical-align: 1px; background: var(--gold); color: var(--gold-ink); }
+.lg-k.b { background: var(--side-b); color: var(--side-b-ink); }
+.lg-om .op .lg-k { opacity: .75; }
+.lg-whole-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.lg-whole .lg-chip.wait { background: var(--surface); }

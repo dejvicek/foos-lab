@@ -247,9 +247,9 @@ export function leagueFromRow(r: LeagueRow): LeagueSetup {
   return { ...data, at: Date.parse(r.updated_at) };
 }
 
-/** Data ligy pro `league_setup` / `league_set_teams`: bez `at` a `penaltyFirst` (ten píše jen los). */
+/** Data ligy pro `league_setup` / `league_set_teams`: bez `at`, `penaltyFirst` (ten píše jen los) a `endedAfter` (league_end). */
 export function leagueToData(s: LeagueSetup) {
-  const { at: _a, penaltyFirst: _p, keys: _k, ...data } = s;
+  const { at: _a, penaltyFirst: _p, keys: _k, endedAfter: _e, ...data } = s;
   return data;
 }
 

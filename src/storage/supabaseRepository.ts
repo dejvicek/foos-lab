@@ -216,6 +216,10 @@ export function supabaseRepository(client: SupabaseClient): Repository {
       const res = await client.rpc('league_penalty_first', { p_training: trainingId, p_side: side });
       return leagueFromRow(check<LeagueRow>(res));
     },
+    async endLeague(trainingId, phases) {
+      const res = await client.rpc('league_end', { p_training: trainingId, p_phases: phases });
+      return leagueFromRow(check<LeagueRow>(res));
+    },
     async saveLineup(trainingId, phaseId, side, l, confirm) {
       const res = await client.rpc('save_lineup', { p_training: trainingId, p_phase: phaseId, p_side: side, p_data: lineupToData(l), p_confirm: confirm });
       return lineupFromRow(check<LineupRow>(res));

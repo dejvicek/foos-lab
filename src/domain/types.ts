@@ -145,6 +145,11 @@ export interface LeagueSetup {
   homeCaptain: PlayerId;
   guestCaptain: PlayerId;
   penaltyFirst?: LeagueSide;
+  /**
+   * Simulace ukončená organizátorem / adminem (8. 12. 2026): počet fází, které se odehrály (zápisy potvrzené
+   * oběma stranami). Další fáze se nehrají; výsledek je z odehraných zápasů, při remíze penalty.
+   */
+  endedAfter?: number;
   at: number;
   /**
    * Počet klíčů (struktura fází a počet střelců) podle týmů při losu / poslední úpravě týmů. Jen v paměti:

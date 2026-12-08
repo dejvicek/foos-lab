@@ -2,15 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { markReady, shouldAutoStart } from '../domain/queue';
 import { baseMatchId } from '../domain/matchFormat';
 import { isClub } from '../domain/practice';
-import { isEmptyScore, setAttempts, setSolo } from '../domain/training';
+import { entryKeep, isEmptyScore, setAttempts, setSolo } from '../domain/training';
 import { tapDelta, tapDrill } from '../domain/drillTap';
 import { streakLimitSec, streakTap, trainingStreak } from '../domain/streak';
 import type { SoloMetricDef } from '../domain/solo';
 import type { CatalogData } from '../domain/catalog';
 import { bump, bumpTwo, tapMax } from '../domain/legState';
-import { parseSoloKey } from '../domain/solo';
 import type { GameEvent, LeagueSetup, LeagueSide, Lineup, Match, MatchId, PenaltyShot, Player, PlayerId, PlayTime, Score, SoloKey, Training } from '../domain/types';
-import { lineupKey } from '../domain/league';
+import { lineupKey, reconcileSetup, setupPhases } from '../domain/league';
+import { phaseStatus } from '../domain/lineup';
 import { isPermanent, userMessageOf } from '../storage/errors';
 import { configOf, mergeHead, opKey, runOp, type Op, type OpResult } from '../storage/ops';
 import { freshOnly, noOutbox, type Outbox, type Queued } from '../storage/outbox';
@@ -89,6 +89,8 @@ export interface AppStore {
   setLeagueTeams(trainingId: string, s: LeagueSetup): void;
   /** Los rozstřelu (kdo střílí první); platí první zapsaný. */
   setPenaltyFirst(trainingId: string, side: LeagueSide): void;
+  /** Ukončení simulace (organizátor, admin; 8. 12. 2026): odehrané jsou fáze potvrzené oběma stranami, další se nehrají. */
+  endLeague(trainingId: string): void;
   /** Sestava strany ve fázi; `confirm` ji potvrdí (čas potvrzení = hodiny zařízení, server ho přepíše). */
   saveLineup(trainingId: string, phaseId: string, side: LeagueSide, l: Lineup, confirm: boolean): void;
   /** Střela rozstřelu (id, leg a seq staví volající). */
@@ -587,12 +589,10 @@ export function useAppState(
         cancelPending(t.id, stillValid, t);
         update((d) => ({ ...d, trainings: upsert(d.trainings, t) }));
         enqueue({ kind: 'saveTraining', training: configOf(t), expected: t.version });
-        enqueue({ kind: 'replaceScores', trainingId: t.id, keep: Object.keys(t.scores) });
-        enqueue({
-          kind: 'replaceSolo',
-          trainingId: t.id,
-          keep: Object.entries(t.soloResults).flatMap(([playerId, ms]) => Object.keys(ms).map((key) => ({ playerId, key, metric: parseSoloKey(key).metric }))),
-        });
+        // Ponechá všechna místa nového rozpisu, ne jen to, co zná zařízení (výsledky z jiných telefonů zůstanou).
+        const keep = entryKeep(t);
+        enqueue({ kind: 'replaceScores', trainingId: t.id, keep: keep.scores });
+        enqueue({ kind: 'replaceSolo', trainingId: t.id, keep: keep.solo });
       },
       bumpScore: (trainingId: string, match: Match, field: keyof Score, delta: number) => {
         const t = dataRef.current.trainings.find((x) => x.id === trainingId);
@@ -736,12 +736,28 @@ export function useAppState(
         enqueue({ kind: 'setupLeague', trainingId, setup });
       },
       setLeagueTeams: (trainingId: string, setup: LeagueSetup) => {
-        update((d) => inTraining(d, trainingId, (t) => withLeague(t, { ...setup, ...(t.league?.penaltyFirst ? { penaltyFirst: t.league.penaltyFirst } : {}) })));
+        update((d) =>
+          inTraining(d, trainingId, (t) =>
+            withLeague(t, {
+              ...setup,
+              ...(t.league?.penaltyFirst ? { penaltyFirst: t.league.penaltyFirst } : {}),
+              ...(t.league?.endedAfter !== undefined ? { endedAfter: t.league.endedAfter } : {}),
+            }),
+          ),
+        );
         enqueue({ kind: 'setLeagueTeams', trainingId, setup });
       },
       setPenaltyFirst: (trainingId: string, side: LeagueSide) => {
         update((d) => inTraining(d, trainingId, (t) => (!t.league || t.league.penaltyFirst ? t : withLeague(t, { ...t.league, penaltyFirst: side }))));
         enqueue({ kind: 'setPenaltyFirst', trainingId, side });
+      },
+      endLeague: (trainingId: string) => {
+        const t = dataRef.current.trainings.find((x) => x.id === trainingId);
+        if (!t?.league || t.league.endedAfter !== undefined) return;
+        const lineups = t.lineups ?? {};
+        const phases = setupPhases(reconcileSetup(t.league, t.attendees)).filter((p) => phaseStatus(p, lineups) === 'confirmed').length;
+        update((d) => inTraining(d, trainingId, (x) => (x.league ? withLeague(x, { ...x.league, endedAfter: phases }) : x)));
+        enqueue({ kind: 'endLeague', trainingId, phases });
       },
       saveLineup: (trainingId: string, phaseId: string, side: LeagueSide, lineup: Lineup, confirm: boolean) => {
         const at = Date.now();

@@ -48,6 +48,12 @@ export function leaguePhases(length: LeagueLength, keys: 2 | 3 | 4): LeaguePhase
   return [phase('1-2', [keysMatch(1, [0, 1], [0, 1]), second]), phase('3-4', [single(3), goalieOrSingles(4)])];
 }
 
+/** Fáze, které se hrají: u ukončené simulace jen ty před ukončením (`endedAfter`, 8. 12. 2026). */
+export function setupPhases(s: Pick<LeagueSetup, 'length' | 'home' | 'guest' | 'keys' | 'endedAfter'>): LeaguePhase[] {
+  const all = leaguePhases(s.length, keysPerTeam(s));
+  return s.endedAfter === undefined ? all : all.slice(0, s.endedAfter);
+}
+
 /** Počet klíčů na tým: min(domácí, hosté, 4), nejméně 2; u srovnaných týmů podle týmů při losu (`keys`). */
 export function keysPerTeam(s: Pick<LeagueSetup, 'home' | 'guest' | 'keys'>): 2 | 3 | 4 {
   return s.keys ?? (Math.max(2, Math.min(s.home.length, s.guest.length, 4)) as 2 | 3 | 4);

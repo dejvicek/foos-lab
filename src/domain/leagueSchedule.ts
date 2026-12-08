@@ -1,5 +1,5 @@
 import { computeStandings } from './standings';
-import { keysPerTeam, leagueLength, leaguePhases, newSetup, reconcileSetup } from './league';
+import { leagueLength, newSetup, reconcileSetup, setupPhases } from './league';
 import { leagueMatches, phaseStatus } from './lineup';
 import { TRAINING_ITEM, type ItemState, type QueueEntry } from './queue';
 import type { Cell, LeagueSetup, Match, PlayerId, Schedule, ScheduleRow, TableCount, Training } from './types';
@@ -50,13 +50,13 @@ export function drawLeague(t: Training, s: Schedule, homeIsFirst: boolean, at: n
   return newSetup(leagueLength(planned, t.attendees.length), leagueRanking(t, matchesBeforeLeague(s)), homeIsFirst, at);
 }
 
-/** Řádek na fázi ligy; zápasy jen potvrzených fází (jinak prázdné buňky), před losem všechny fáze `pending`. */
+/** Řádek na fázi ligy (u ukončené simulace jen odehrané fáze); zápasy jen potvrzených fází (jinak prázdné buňky), před losem všechny fáze `pending`. */
 export function leagueRows(t: Training, setup: LeagueSetup, start: number, phaseMin: number, tables: TableCount): ScheduleRow[] {
   const lineups = t.lineups ?? {};
   const drawn = !!t.league;
   const matches = drawn ? leagueMatches(t, setup) : [];
   const team = [...setup.home, ...setup.guest];
-  return leaguePhases(setup.length, keysPerTeam(setup)).map((phase, i) => {
+  return setupPhases(setup).map((phase, i) => {
     const nos = new Set(phase.matches.map((d) => d.no));
     const ms = matches.filter((m) => nos.has(m.round));
     const playing = new Set(ms.flatMap((m) => [...m.sideA, ...m.sideB]));

@@ -15,7 +15,7 @@ const t: Training = {
   plan: { normal: 3 }, lockedRounds: [], breaks: [],
 };
 
-describe('běžící trénink jde upravit – rozpis se přegeneruje (10. 11. 2026)', () => {
+describe('běžící trénink jde upravit – odehraná kola zůstanou (8. 12. 2026)', () => {
   const running = (extra: Partial<Training> = {}): Training => ({ ...t, playTimes: { training: { startedAt: 1 } }, ...extra });
   const open = async (tr: Training) => {
     window.location.hash = '#/trainings/t1/settings';
@@ -26,46 +26,63 @@ describe('běžící trénink jde upravit – rozpis se přegeneruje (10. 11. 20
   };
   afterEach(() => vi.restoreAllMocks());
 
-  it('po zahájení je „Upravit nastavení“ a v průvodci upozornění na přegenerování', async () => {
+  it('po zahájení je „Upravit nastavení“ a v průvodci poznámka, že odehraná kola zůstávají', async () => {
     window.location.hash = '#/trainings/t1';
     render(<App repo={memoryRepository({ players, trainings: [running()] })} />);
     await screen.findByRole('table', { name: 'Rozpis tréninku' });
     await userEvent.setup().click(screen.getByRole('button', { name: 'Upravit nastavení' }));
-    expect(await screen.findByRole('note')).toHaveTextContent('Trénink běží – uložením změny se celý rozpis přegeneruje od začátku.');
+    expect(await screen.findByRole('note')).toHaveTextContent('Trénink běží – odehraná kola zůstávají, přeplánuje se jen zbytek.');
     expect(screen.getByRole('button', { name: 'Uložit změny' })).toBeEnabled();
   });
 
-  it('změna přítomných: po potvrzení zahodí zamčená kola, nesedící skóre a časy; zahájení tréninku zůstane', async () => {
+  it('nový hráč: zahájené kolo zůstane i se skóre a časem, bez ptaní; nový hraje až v dalších kolech', async () => {
     const s = buildSchedule(t);
     const [m1] = s.matches;
-    const tr = running({
-      scores: { [m1.id]: { ga: 6, gb: 2 } },
-      lockedRounds: lockThrough(s, [], 1),
-      playTimes: { training: { startedAt: 1 }, [m1.id]: { startedAt: 2, endedAt: 3 } },
-    });
+    const tr = running({ scores: { [m1.id]: { ga: 6, gb: 2 } }, playTimes: { training: { startedAt: 1 }, [m1.id]: { startedAt: 2, endedAt: 3 } } });
     const { repo, user } = await open(tr);
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const ask = vi.spyOn(window, 'confirm');
     await user.click(stepButton('Přítomní'));
     await user.click(screen.getByRole('checkbox', { name: 'H5' }));
     await user.click(screen.getByRole('button', { name: 'Uložit změny' }));
-    expect(ask).toHaveBeenCalledWith('Trénink běží – celý rozpis se přegeneruje. Smaže se skóre u 1 zápasu a změřené časy u 1 utkání. Pokračovat?');
     await vi.waitFor(() => {
       const saved = repo.snapshot().trainings[0];
       expect(saved.attendees).toHaveLength(5);
-      expect(saved.lockedRounds).toEqual([]);
-      expect(saved.scores).toEqual({});
-      expect(saved.playTimes).toEqual({ training: { startedAt: 1 } });
+      expect(saved.lockedRounds).toHaveLength(1);
+      expect(saved.scores).toEqual({ [m1.id]: { ga: 6, gb: 2 } });
+      expect(saved.playTimes?.[m1.id]).toMatchObject({ startedAt: 2, endedAt: 3 });
     });
+    expect(ask).not.toHaveBeenCalled();
+    const after = buildSchedule(repo.snapshot().trainings[0]);
+    expect(after.matches[0].id).toBe(m1.id);
+    expect(after.matches.slice(1).some((m) => [...m.sideA, ...m.sideB].includes('id5'))).toBe(true);
   });
 
-  it('zrušené potvrzení nic nezmění', async () => {
-    const { repo, user } = await open(running());
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
+  it('odebraný hráč s výsledkem v odehraném kole: výsledek zůstane', async () => {
+    const tr = running({ attendees: [...t.attendees, 'id5'] });
+    const sch = buildSchedule(tr);
+    const first = sch.matches[0];
+    const { repo, user } = await open({ ...tr, scores: { [first.id]: { ga: 6, gb: 2 } } });
     await user.click(stepButton('Přítomní'));
-    await user.click(screen.getByRole('checkbox', { name: 'H5' }));
+    await user.click(screen.getByRole('checkbox', { name: players5.find((p) => p.id === first.sideA[0])!.name }));
     await user.click(screen.getByRole('button', { name: 'Uložit změny' }));
-    expect(screen.getByRole('button', { name: 'Uložit změny' })).toBeInTheDocument(); // zůstává v průvodci
-    expect(repo.snapshot().trainings[0].attendees).toHaveLength(4);
+    await vi.waitFor(() => expect(repo.snapshot().trainings[0].attendees).toHaveLength(4));
+    expect(repo.snapshot().trainings[0].scores).toEqual({ [first.id]: { ga: 6, gb: 2 } });
+  });
+
+  it('krok Disciplíny: odehraná kola pevně („odehráno 1“), počet = kola navíc; ubrat jde až na 0', async () => {
+    const s = buildSchedule(t);
+    const [m1] = s.matches;
+    const { repo, user } = await open(running({ scores: { [m1.id]: { ga: 6, gb: 2 } } }));
+    expect(screen.getByText('odehráno 1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Počet kol: Normální leg')).toHaveTextContent('+2');
+    await user.click(screen.getByRole('button', { name: 'Ubrat kolo: Normální leg' }));
+    await user.click(screen.getByRole('button', { name: 'Ubrat kolo: Normální leg' }));
+    expect(screen.getByLabelText('Počet kol: Normální leg')).toHaveTextContent('+0');
+    expect(screen.getByRole('button', { name: 'Ubrat kolo: Normální leg' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Přidat kolo: Normální leg' }));
+    await user.click(screen.getByRole('button', { name: 'Uložit změny' }));
+    await vi.waitFor(() => expect(repo.snapshot().trainings[0].plan.normal).toBe(2));
+    expect(repo.snapshot().trainings[0].scores).toEqual({ [m1.id]: { ga: 6, gb: 2 } });
   });
 
   it('beze změny rozpisu se uloží bez ptaní a zamčená kola zůstanou', async () => {
@@ -76,6 +93,12 @@ describe('běžící trénink jde upravit – rozpis se přegeneruje (10. 11. 20
     await screen.findByRole('table', { name: 'Rozpis tréninku' });
     expect(ask).not.toHaveBeenCalled();
     expect(repo.snapshot().trainings[0].lockedRounds).toEqual(locked);
+  });
+
+  it('klasický běžící trénink: poznámka o přegenerování (zamčená kola nemá)', async () => {
+    window.location.hash = '#/trainings/t1/settings';
+    render(<App repo={memoryRepository({ players, trainings: [{ ...running(), format: 'classic' }] })} />);
+    expect(await screen.findByRole('note')).toHaveTextContent('Trénink běží – uložením změny se celý rozpis přegeneruje od začátku.');
   });
 
   it('nezahájený trénink upravit jde, bez upozornění', async () => {

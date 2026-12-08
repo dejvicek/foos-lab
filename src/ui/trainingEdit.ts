@@ -31,7 +31,8 @@ export const configChanged = (a: Training, b: Training) =>
   JSON.stringify(a.simTeams) !== JSON.stringify(b.simTeams) ||
   a.durationMin !== b.durationMin ||
   JSON.stringify(a.plan) !== JSON.stringify(b.plan) ||
-  a.lockedRounds !== b.lockedRounds;
+  // Obsahem: zamknutí při otevření úpravy dá nové pole i se stejnými koly (8. 12. 2026).
+  JSON.stringify(a.lockedRounds) !== JSON.stringify(b.lockedRounds);
 
 /** Jedna úprava nastavení: přeplánování kol a srovnání týmů simulace (PRD 4.6, 5.3). */
 export function prepareEdit(before: Training, input: Training): Training {
@@ -54,20 +55,28 @@ export function commitEdit(store: AppStore, original: Training, next: Training, 
 }
 
 /**
- * Běžící trénink (10. 11. 2026): změna nastavení přegeneruje celý rozpis – zamčená kola se zahodí, skóre,
- * výsledky a časy utkání, které v novém rozpisu nejsou, se smažou (s potvrzením). Zahájení tréninku zůstává.
- * Bez změny rozpisu (jen datum, začátek, pauzy) se uloží beze ztrát. Vrací, jestli se uložilo.
+ * Úprava z průvodce nad aktuálním tréninkem (8. 12. 2026): nastavení z průvodce (kopie z otevření), výsledky, časy,
+ * průběh her a liga z tréninku, jak je teď – co se zapsalo během úpravy, se nepřepíše ani nesmaže.
  */
-export function commitRegenerate(store: AppStore, original: Training, edited: Training, ask: (msg: string) => boolean = (m) => confirm(m)): boolean {
-  const kept = { ...edited, lockedRounds: original.lockedRounds };
-  if (!configChanged(original, kept)) {
-    store.saveTraining(kept);
+export function withLatestEntries(latest: Training, wizard: Training): Training {
+  const { scores, soloResults, soloAttempts, events, playTimes, league, lineups, penaltyShots } = latest;
+  return { ...wizard, scores, soloResults, soloAttempts, events, playTimes, league, lineups, penaltyShots };
+}
+
+/**
+ * Běžící trénink (8. 12. 2026, *rozhodnutí uživatele*, nahrazuje přegenerování celého rozpisu z 10. 11.): `edited`
+ * nese zamčená kola až po poslední zahájené (`lockStarted`), přeplánuje se jen zbytek. Odehrané se nesmaže; ptá se
+ * jen, kdyby přesto zmizely výsledky nebo časy (pojistka). Bez změny rozpisu se jen uloží. Vrací, jestli se uložilo.
+ */
+export function commitRunningEdit(store: AppStore, original: Training, edited: Training, ask: (msg: string) => boolean = (m) => confirm(m)): boolean {
+  if (!configChanged(original, edited)) {
+    store.saveTraining(edited);
     return true;
   }
-  const next = pruneEntries({ ...edited, lockedRounds: [] });
+  const next = pruneEntries(edited);
   const stale = stalePlayTimes(original.playTimes, canBuildSchedule(next) ? buildSchedule(next) : null);
   const parts = lossParts(lostEntries(original, next), stale.length);
-  if (!ask(`Trénink běží – celý rozpis se přegeneruje.${parts ? ` Smaže se ${parts}.` : ''} Pokračovat?`)) return false;
+  if (parts && !ask(`Smaže se ${parts}. Pokračovat?`)) return false;
   store.updateTrainingConfig(next);
   for (const id of stale) store.setPlayTime(original.id, id, null);
   return true;

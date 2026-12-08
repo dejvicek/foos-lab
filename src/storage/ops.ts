@@ -54,6 +54,8 @@ export type Op =
   | { kind: 'setupLeague'; trainingId: string; setup: LeagueSetup }
   | { kind: 'setLeagueTeams'; trainingId: string; setup: LeagueSetup }
   | { kind: 'setPenaltyFirst'; trainingId: string; side: LeagueSide }
+  /** Ukončení simulace (migrace 35). */
+  | { kind: 'endLeague'; trainingId: string; phases: number }
   | { kind: 'saveLineup'; trainingId: string; phaseId: string; side: LeagueSide; lineup: Lineup; confirm: boolean }
   | { kind: 'tapPenalty'; trainingId: string; shot: PenaltyShot }
   | { kind: 'undoPenalty'; trainingId: string; shotId: string };
@@ -94,6 +96,7 @@ export function opKey(op: Op): string {
     case 'setupLeague':
     case 'setLeagueTeams':
     case 'setPenaltyFirst':
+    case 'endLeague':
       return pendingKey.league(op.trainingId);
     case 'saveLineup':
       return pendingKey.lineup(op.trainingId, lineupKey(op.phaseId, op.side));
@@ -195,6 +198,8 @@ export async function runOp(repo: Repository, op: Op): Promise<OpResult | undefi
       return { kind: 'league', trainingId: op.trainingId, setup: await repo.setLeagueTeams(op.trainingId, op.setup) };
     case 'setPenaltyFirst':
       return { kind: 'league', trainingId: op.trainingId, setup: await repo.setPenaltyFirst(op.trainingId, op.side) };
+    case 'endLeague':
+      return { kind: 'league', trainingId: op.trainingId, setup: await repo.endLeague(op.trainingId, op.phases) };
     case 'saveLineup':
       return { kind: 'lineup', trainingId: op.trainingId, key: lineupKey(op.phaseId, op.side), lineup: await repo.saveLineup(op.trainingId, op.phaseId, op.side, op.lineup, op.confirm) };
     case 'tapPenalty':

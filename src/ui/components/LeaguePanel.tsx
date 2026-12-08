@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { currentPhase, phaseStatus } from '../../domain/lineup';
+import { currentPhase, phaseNeed, phaseStatus } from '../../domain/lineup';
+import { lineupKey, setupPhases } from '../../domain/league';
 import { leagueSheet } from '../../domain/leagueSheet';
 import { canManage, type Viewer } from '../../domain/my';
 import type { LeagueSetup, LeagueSide, PlayerId, Schedule, Training } from '../../domain/types';
@@ -7,7 +8,7 @@ import { leagueResult, leagueSetup, phaseChip, teamName } from '../leagueView';
 import { LeagueLineup, SIDE_NAME, type LeagueActions } from './LeagueLineup';
 import { PenaltyShootout } from './PenaltyShootout';
 
-export type LeaguePanelActions = LeagueActions & { setLeagueTeams(trainingId: string, s: LeagueSetup): void };
+export type LeaguePanelActions = LeagueActions & { setLeagueTeams(trainingId: string, s: LeagueSetup): void; endLeague(trainingId: string): void };
 
 interface Props {
   training: Training;
@@ -40,6 +41,59 @@ export function LeagueResult({ training, schedule, names, label, className }: { 
       {' · '}
       <b className="lg-seg">{r.winner}</b>
     </p>
+  );
+}
+
+const SHORT_OF: Record<LeagueSide, string> = { home: 'Domácím', guest: 'Hostům' };
+
+/**
+ * Ukončení simulace (8. 12. 2026, *rozhodnutí uživatele*): organizátor / admin může simulaci ukončit, např. když
+ * týmu chybí hráči na další fázi. Upozornění na chybějící hráče vidí všichni, tlačítko jen organizátor a admin.
+ */
+function LeagueEnd({ training: t, setup, manage, onEnd }: { training: Training; setup: LeagueSetup; manage: boolean; onEnd(): void }) {
+  const [asking, setAsking] = useState(false);
+  const lineups = t.lineups ?? {};
+  if (t.league?.endedAfter !== undefined) {
+    const played = setupPhases(setup).flatMap((p) => p.matches);
+    return <p className="note lg-ended">{played.length ? `Simulace ukončena po zápase ${played[played.length - 1].no}.` : 'Simulace ukončena před prvním zápasem.'}</p>;
+  }
+  const cur = currentPhase(setup, lineups);
+  if (!cur) return null;
+  const need = phaseNeed(cur, lineups[lineupKey(cur.id, 'home')]?.choice);
+  const short = (['guest', 'home'] as const).filter((s) => (s === 'home' ? setup.home : setup.guest).length < need);
+  return (
+    <div className="lg-end">
+      {short.map((s) => (
+        <p key={s} className="note lg-short" role="status">
+          {SHORT_OF[s]} chybí hráči na {cur.label.toLowerCase()}: potřeba {need}, přítomní {(s === 'home' ? setup.home : setup.guest).length}.
+          {manage ? ' Simulaci můžeš ukončit.' : ' Organizátor může simulaci ukončit.'}
+        </p>
+      ))}
+      {manage && !asking && (
+        <button type="button" className="ghost" onClick={() => setAsking(true)}>
+          Ukončit simulaci
+        </button>
+      )}
+      {manage && asking && (
+        <div className="lg-edit" role="group" aria-label="Ukončit simulaci">
+          <p className="note">Zápasy bez potvrzeného zápisu se nehrají. Výsledek se spočítá z odehraných, při remíze rozhodnou penalty.</p>
+          <div className="actions-row">
+            <button
+              type="button"
+              onClick={() => {
+                setAsking(false);
+                onEnd();
+              }}
+            >
+              Ukončit simulaci
+            </button>
+            <button type="button" className="ghost" onClick={() => setAsking(false)}>
+              Zpět
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -226,6 +280,7 @@ export function LeaguePanel({ training: t, schedule, names, viewer, actions }: P
           )}
         </div>
       )}
+      <LeagueEnd training={t} setup={setup} manage={manage} onEnd={() => actions.endLeague(t.id)} />
       {manage && sheet?.tie && !sheet.penalty?.winner && (
         <div className="lg-write">
           <div className="lg-write-for">

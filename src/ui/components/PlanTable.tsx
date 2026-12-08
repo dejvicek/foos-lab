@@ -75,6 +75,7 @@ export function CountStepper({
   lessLabel,
   moreLabel,
   countLabel,
+  format = (v) => `${v}×`,
   onChange,
 }: {
   n: number;
@@ -84,6 +85,8 @@ export function CountStepper({
   lessLabel: string;
   moreLabel: string;
   countLabel: string;
+  /** Zobrazení počtu (výchozí „3×“; kola navíc za odehranými „+2“). */
+  format?: (n: number) => string;
   onChange(v: number): void;
 }) {
   return (
@@ -91,7 +94,7 @@ export function CountStepper({
       <button type="button" className="icon" aria-label={lessLabel} disabled={n - step < min} onClick={() => onChange(n - step)}>
         −
       </button>
-      <output aria-label={countLabel}>{n}×</output>
+      <output aria-label={countLabel}>{format(n)}</output>
       <button type="button" className="icon" aria-label={moreLabel} disabled={n + step > max} onClick={() => onChange(n + step)}>
         +
       </button>

@@ -217,7 +217,10 @@ export function drillRound(
     (x, y) => played(x) - played(y) || get(c.drillSit, y) - get(c.drillSit, x) || order.get(x)! - order.get(y)!,
   );
   const fresh = players.filter((p) => played(p) === 0).length;
-  let target = Math.min(fresh > 0 ? Math.ceil(fresh / Math.max(1, roundsLeft)) : cap, players.length);
+  // Kolik kol je potřeba, tolik kol: první zahrání se rozloží rovnoměrně (každý jednou, kdo nehraje, počítá).
+  // Kola navíc (8. 12. 2026): stoly se plní – nováčci přednostně, volná místa ti, kdo už hráli; jinak by stůl stál.
+  const spread = fresh > 0 && Math.ceil(fresh / cap) >= roundsLeft;
+  let target = Math.min(spread ? Math.ceil(fresh / Math.max(1, roundsLeft)) : cap, players.length);
   // Sparing partner jen u cvičení ve dvojici; individuální (Rozcvička) nechá lichého samotného.
   if (!def.individual && target % 2 && target + 1 <= Math.min(cap, players.length)) target++;
   if (target > cap + 1 || (target > cap && target % 2 === 0)) target = cap;

@@ -10,7 +10,8 @@ import { catalogMins } from '../../domain/disciplines';
 import type { Training } from '../../domain/types';
 import { TrainingWizard } from '../components/TrainingWizard';
 import { nextHalfHour, todayIso } from '../dates';
-import { commitEdit, commitRegenerate } from '../trainingEdit';
+import { commitEdit, commitRunningEdit, withLatestEntries } from '../trainingEdit';
+import { lockStarted } from '../../domain/lockStarted';
 import type { AppStore } from '../useAppState';
 import type { Route } from '../useHashRoute';
 import { persistPlayers } from './PlayersPage';
@@ -65,12 +66,12 @@ export function EditTrainingPage({ store, id, navigate, viewer }: { store: AppSt
   const training = store.data.trainings.find((t) => t.id === id);
   if (!training) return <p>Trénink nenalezen.</p>;
   if (!canManage(viewer, training)) return <p>Nastavení tréninku může měnit jen admin nebo organizátor, který trénink založil.</p>;
-  // Běžící trénink jde upravit, ale uložená změna přegeneruje celý rozpis (10. 11. 2026): náhled bez
-  // zamčených kol, délky kol tréninku zůstávají. Nezahájený si vezme aktuální délky kol a doby míčků z katalogu (PRD 4.6).
+  // Běžící trénink (8. 12. 2026): kola až po poslední zahájené jsou zamčená a zůstanou, přeplánuje se jen zbytek;
+  // délky kol tréninku zůstávají. Nezahájený si vezme aktuální délky kol a doby míčků z katalogu (PRD 4.6).
   const running = trainingStarted(training);
   return (
     <TrainingWizard
-      initial={running ? { ...training, lockedRounds: [] } : { ...training, disciplineMin: catalogMins(), ballSec: catalogBallSec() }}
+      initial={running ? lockStarted(training) : { ...training, disciplineMin: catalogMins(), ballSec: catalogBallSec() }}
       mode="edit"
       running={running}
       players={store.data.players}
@@ -79,7 +80,12 @@ export function EditTrainingPage({ store, id, navigate, viewer }: { store: AppSt
       onSaveTemplate={templateSaver(store, viewer)}
       onCancel={() => navigate({ page: 'training', id })}
       onFinish={(t) => {
-        if (running ? commitRegenerate(store, training, t) : commitEdit(store, training, t)) navigate({ page: 'training', id });
+        if (!running) return void (commitEdit(store, training, t) && navigate({ page: 'training', id }));
+        // Výsledky a časy z aktuálního tréninku (mohly přibýt během úpravy); mezitím zahájená kola se zamknou taky.
+        const latest = store.data.trainings.find((x) => x.id === id) ?? training;
+        const locked = lockStarted(latest).lockedRounds;
+        const edited = withLatestEntries(latest, locked.length > t.lockedRounds.length ? { ...t, lockedRounds: locked } : t);
+        if (commitRunningEdit(store, latest, edited)) navigate({ page: 'training', id });
       }}
     />
   );

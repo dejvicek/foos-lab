@@ -1,4 +1,4 @@
-import { keysPerTeam, leaguePhases, reconcileSetup, type LeagueMatchDef, type LeaguePhase } from '../domain/league';
+import { reconcileSetup, setupPhases, type LeagueMatchDef, type LeaguePhase } from '../domain/league';
 import { currentPhase, phaseStatus } from '../domain/lineup';
 import { leagueSheet, type LeagueSheetRow } from '../domain/leagueSheet';
 import { choiceName } from './components/LeagueLineup';
@@ -16,7 +16,7 @@ const WRITING: Record<'choice' | 'guest' | 'home', string> = { choice: 'Volí do
 /** Týmy ligy srovnané s přítomnými; null před losem. */
 export const leagueSetup = (t: Training): LeagueSetup | null => (t.league ? reconcileSetup(t.league, t.attendees) : null);
 
-export const phasesOf = (s: LeagueSetup): LeaguePhase[] => leaguePhases(s.length, keysPerTeam(s));
+export const phasesOf = (s: LeagueSetup): LeaguePhase[] => setupPhases(s);
 
 /**
  * Stav nepotvrzené fáze: aktuální fáze ukazuje, kdo teď píše (volí domácí / píšou hosté / píšou domácí),
@@ -35,6 +35,7 @@ export function sheetChip(t: Training, r: LeagueSheetRow): Chip {
   if (r.state === 'done') return { text: 'Odehráno', kind: 'done' };
   if (r.state === 'playing') return { text: 'Hraje se', kind: 'play' };
   if (r.state === 'tieOnly') return { text: 'Jen při remíze', kind: 'wait' };
+  if (r.state === 'skipped') return { text: 'Nehrálo se', kind: 'wait' };
   const setup = leagueSetup(t);
   const phase = setup ? phasesOf(setup).find((p) => p.id === r.phaseId) : undefined;
   const status = r.state === 'waiting' || !phase ? 'pending' : phaseStatus(phase, t.lineups ?? {});

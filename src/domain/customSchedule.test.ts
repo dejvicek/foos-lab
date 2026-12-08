@@ -4,6 +4,9 @@ import type { Match, ScheduleRow, TableCount, Training } from './types';
 import { newTraining } from './training';
 import { discipline as disc } from './disciplines';
 import { DEFAULT_SELECTION, H } from '../test/fixtures';
+import { lockStarted, startedRound } from './lockStarted';
+import { queueOf } from './queue';
+import { soloKey } from './solo';
 
 const custom = (n: number, tables: TableCount, over: Partial<Training> = {}): Training => ({
   id: 'c',
@@ -215,5 +218,82 @@ describe('trénink na 1 stůl', () => {
         for (const p of H(n))
           expect(playRows(t).some((r) => r.discipline === d && r.cells.some((c) => c?.type === 'group' && c.players.includes(p)))).toBe(true);
     }
+  });
+});
+
+describe('cvičení s koly navíc (8. 12. 2026)', () => {
+  const groupsOf = (r: ScheduleRow) => r.cells.flatMap((c) => (c?.type === 'group' ? [c.players] : []));
+  it('3. 12. 2026: 4 hráči, 2 stoly, Přihrávky na pětce 4× – v každém kole oba stoly', () => {
+    const r = playRows(custom(4, 2, { plan: { warmupPasses: 4 } }));
+    expect(r.map((x) => groupsOf(x).length)).toEqual([2, 2, 2, 2]);
+  });
+  it('n=4..13, 2–4 stoly: volný stůl jen když nikdo nečeká (dvojice), každý aspoň jednou', () => {
+    for (let n = 4; n <= 13; n++)
+      for (const tables of [2, 3, 4] as TableCount[])
+        for (const id of ['warmupPasses', 'chain'] as const)
+          for (const extra of [1, 2, 3]) {
+            const rs = playRows(custom(n, tables, { plan: { [id]: drillRoundsNeeded(n, tables) + extra } }));
+            const label = `${id} n=${n} t=${tables} +${extra}`;
+            for (const x of rs) if (groupsOf(x).length < tables) expect(x.waiting.length, label).toBeLessThan(2);
+            const played = new Set(rs.flatMap((x) => groupsOf(x).flat()));
+            expect(played.size, label).toBe(n);
+          }
+  });
+  it('bez kol navíc beze změny: každý jednou (nejvýš jeden navíc jako partner lichého)', () => {
+    for (let n = 4; n <= 13; n++)
+      for (const tables of [2, 3, 4] as TableCount[]) {
+        const rs = playRows(custom(n, tables, { plan: { warmupPasses: drillRoundsNeeded(n, tables) } }));
+        const all = rs.flatMap((x) => groupsOf(x).flat());
+        expect(new Set(all).size, `n=${n} t=${tables}`).toBe(n);
+        expect(all.length, `n=${n} t=${tables}`).toBeLessThanOrEqual(n + 1);
+      }
+  });
+});
+
+describe('startedRound / lockStarted (8. 12. 2026)', () => {
+  const t0 = () => custom(8, 2, { plan: { warmupPasses: 2, normal: 2 } });
+  const items = (t: Training) => queueOf(buildSchedule(t)).flatMap((e) => (e.kind === 'item' ? [e] : []));
+  const ofRound = (t: Training, label: string) => items(t).filter((e) => e.label === label);
+  it('nic nezačalo → 0 a nic se nezamkne', () => {
+    const t = t0();
+    expect(startedRound(t, buildSchedule(t))).toBe(0);
+    expect(lockStarted(t).lockedRounds).toEqual([]);
+  });
+  it('zahájená položka 1. kola → 1', () => {
+    const t = t0();
+    const id = ofRound(t, '1. kolo')[0].id;
+    const x = { ...t, playTimes: { [id]: { startedAt: 1 } } };
+    expect(startedRound(x, buildSchedule(x))).toBe(1);
+    expect(lockStarted(x).lockedRounds).toHaveLength(1);
+  });
+  it('jen Připraven u zápasu 3. kola → 3', () => {
+    const t = t0();
+    const id = ofRound(t, '3. kolo')[0].id;
+    const x = { ...t, playTimes: { [id]: { ready: { A: 1 } } } };
+    expect(startedRound(x, buildSchedule(x))).toBe(3);
+    expect(lockStarted(x).lockedRounds).toHaveLength(3);
+  });
+  it('skóre druhého legu zápasu 4. kola → 4', () => {
+    const t = t0();
+    const id = ofRound(t, '4. kolo')[0].id;
+    const x = { ...t, scores: { [`${id}#2`]: { ga: 1, gb: 0 } } };
+    expect(startedRound(x, buildSchedule(x))).toBe(4);
+  });
+  it('výsledek cvičení 2. kola → 2', () => {
+    const t = t0();
+    const p = ofRound(t, '2. kolo')[0].players[0];
+    const x = { ...t, soloResults: { [p]: { [soloKey('warmupPasses', 2)]: 5 } } };
+    expect(startedRound(x, buildSchedule(x))).toBe(2);
+  });
+  it('simulace ligy po losu → kolo simulace', () => {
+    const t = custom(8, 2, { plan: { warmupPasses: 1, simShort: 1 } });
+    const ids = t.attendees;
+    const x = { ...t, league: { length: 'short' as const, home: ids.slice(0, 4), guest: ids.slice(4), homeCaptain: ids[0], guestCaptain: ids[4], at: 1 } };
+    expect(startedRound(x, buildSchedule(x))).toBe(2);
+    expect(lockStarted(x).lockedRounds.map((l) => l.discipline)).toEqual(['warmupPasses', 'simShort']);
+  });
+  it('klasický trénink: lockStarted vrátí tentýž objekt', () => {
+    const t = { ...t0(), format: 'classic' as const };
+    expect(lockStarted(t)).toBe(t);
   });
 });
