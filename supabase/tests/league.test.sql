@@ -102,6 +102,17 @@ select t.fails('po potvrzení hostů domácí volbu nemění', $q$select public.
 select t.eq('domácí potvrdí se stejnou volbou', (select r.data ->> 'choice' from public.save_lineup(:T, '3-4', 'home',
   '{"choice": "goalieWar", "picks": {"3": ["10000000-0000-0000-0000-000000000003"], "4": ["10000000-0000-0000-0000-000000000005"]}}', true) r), 'goalieWar');
 
+-- ── Migrace 35: ukončení simulace (zakladatel / admin), pak už jen penalty ──
+select t.as_player(:X);
+select t.fails('hráč simulaci neukončí', $q$select public.league_end('20000000-0000-0000-0000-000000000001', 2)$q$, '42501');
+select t.as_player(:ORG);
+select t.fails('ukončení se zastaralým počtem fází se odmítne', $q$select public.league_end('20000000-0000-0000-0000-000000000001', 1)$q$, 'FL409');
+select t.fails('záporný počet fází ne', $q$select public.league_end('20000000-0000-0000-0000-000000000001', -1)$q$, '22023');
+select t.eq('zakladatel ukončí po dvou fázích', (select r.data ->> 'endedAfter' from public.league_end(:T, 2) r), '2');
+select t.eq('druhé ukončení vrátí první', (select r.data ->> 'endedAfter' from public.league_end(:T, 7) r), '2');
+select t.fails('po ukončení sestava další fáze ne', $q$select public.save_lineup('20000000-0000-0000-0000-000000000001', '5', 'home', '{}', false)$q$, '42501');
+select t.eq('ukončení zůstane i s losem penalt', (select data ? 'endedAfter' from public.sim_league where training_id = :T), true);
+
 -- ── Penalty ───────────────────────────────────────────────
 select t.eq('pořadí na penalty potvrdí domácí nezávisle na hostech',
   (select r.confirmed_at is not null from public.save_lineup(:T, 'pen', 'home', '{"order": ["10000000-0000-0000-0000-000000000005"]}', true) r), true);
