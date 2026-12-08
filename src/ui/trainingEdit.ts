@@ -54,20 +54,19 @@ export function commitEdit(store: AppStore, original: Training, next: Training, 
 }
 
 /**
- * Běžící trénink (10. 11. 2026): změna nastavení přegeneruje celý rozpis – zamčená kola se zahodí, skóre,
- * výsledky a časy utkání, které v novém rozpisu nejsou, se smažou (s potvrzením). Zahájení tréninku zůstává.
- * Bez změny rozpisu (jen datum, začátek, pauzy) se uloží beze ztrát. Vrací, jestli se uložilo.
+ * Běžící trénink (8. 12. 2026, *rozhodnutí uživatele*, nahrazuje přegenerování celého rozpisu z 10. 11.): `edited`
+ * nese zamčená kola až po poslední zahájené (`lockStarted`), přeplánuje se jen zbytek. Odehrané se nesmaže; ptá se
+ * jen, kdyby přesto zmizely výsledky nebo časy (pojistka). Bez změny rozpisu se jen uloží. Vrací, jestli se uložilo.
  */
-export function commitRegenerate(store: AppStore, original: Training, edited: Training, ask: (msg: string) => boolean = (m) => confirm(m)): boolean {
-  const kept = { ...edited, lockedRounds: original.lockedRounds };
-  if (!configChanged(original, kept)) {
-    store.saveTraining(kept);
+export function commitRunningEdit(store: AppStore, original: Training, edited: Training, ask: (msg: string) => boolean = (m) => confirm(m)): boolean {
+  if (!configChanged(original, edited)) {
+    store.saveTraining(edited);
     return true;
   }
-  const next = pruneEntries({ ...edited, lockedRounds: [] });
+  const next = pruneEntries(edited);
   const stale = stalePlayTimes(original.playTimes, canBuildSchedule(next) ? buildSchedule(next) : null);
   const parts = lossParts(lostEntries(original, next), stale.length);
-  if (!ask(`Trénink běží – celý rozpis se přegeneruje.${parts ? ` Smaže se ${parts}.` : ''} Pokračovat?`)) return false;
+  if (parts && !ask(`Smaže se ${parts}. Pokračovat?`)) return false;
   store.updateTrainingConfig(next);
   for (const id of stale) store.setPlayTime(original.id, id, null);
   return true;
