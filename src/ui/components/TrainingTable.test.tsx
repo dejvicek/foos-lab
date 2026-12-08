@@ -435,6 +435,21 @@ describe('Rozpis – simulace ligy (30. 11. 2026)', () => {
     expect(a.saveLineup).toHaveBeenCalledWith('t1', '1-2', 'guest', { keys: second.slice(0, 4) }, true);
   });
 
+  it('celá simulace s tímto zápisem (8. 12. 2026): všechny zápasy, moji hráči podle klíčů v konceptu', async () => {
+    const user = userEvent.setup();
+    panel(league(), organizer);
+    await user.click(screen.getByRole('button', { name: 'Zapsat za hosty' }));
+    const whole = screen.getByText('Celá simulace s tímto zápisem').closest('details')!;
+    expect(whole).toHaveTextContent('4 zápasy');
+    const m1 = () => within(whole).getByRole('region', { name: 'Zápasy 1–2' }).querySelector('li')!;
+    expect(within(whole).getByRole('region', { name: 'Zápasy 3–4' })).toHaveTextContent('singl · vybírá se před fází');
+    expect(within(whole).getByRole('region', { name: 'Zápasy 3–4' })).toHaveTextContent('Goalie War / 1 na 1 · volí domácí');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Klíč 1' }), second[2]);
+    expect(m1()).toHaveTextContent(nameOf(second[2]));
+    expect(m1()).toHaveTextContent('proti');
+    expect(m1()).not.toHaveTextContent(nameOf(first[0]));
+  });
+
   it('organizátor upraví týmy (přesun hráče, kapitán) do prvního potvrzení', async () => {
     const user = userEvent.setup();
     const { a } = panel(league(), organizer);
